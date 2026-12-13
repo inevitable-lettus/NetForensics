@@ -8,8 +8,8 @@ message below.
 | Message | Cause | Fix |
 |---|---|---|
 | `<path> is not a file.` | The path is wrong, or names a directory. | Check the path; run from the repository root. |
-| `File is not a libpcap capture (bad or missing header).` | The file is not a classic pcap. | Check the file type. A text file, an archive or a truncated download all give this. |
-| `pcapng captures are not supported yet; convert with editcap -F pcap.` | The capture is pcapng, which Wireshark often saves by default. | Convert it: `editcap -F pcap in.pcapng out.pcap` (comes with Wireshark), or re-save as "Wireshark/tcpdump - pcap". |
+| `Link type N is not supported (...)` | The capture's link layer is not Ethernet, Linux cooked or raw IP (for example Wi-Fi radiotap). | Re-capture on a wired or `any` interface, or convert with `editcap -T ether`. |
+| `File is not a pcap or pcapng capture (bad or missing header).` | The file is not a capture. | Check the file type. A text file, an archive or a truncated download all give this. |
 | `Upload exceeds the 536870912-byte limit.` | The file is over 512 MiB. | Split or trim it with `editcap`, or raise `max_upload_bytes` in `backend/config.py`. |
 | `Stored evidence <sha256> now hashes to <sha256>: the stored copy was altered. It is left in place for investigation.` | The same bytes were sealed before, and the stored copy of them no longer matches its name. | Treat this as a finding about the store: run `verify` on the earlier case and do not delete the file. |
 

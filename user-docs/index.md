@@ -59,7 +59,7 @@ python -m backend.cli verify <case-id>         # prove nothing changed
 - **No machine learning.** Every detector is a rule you can read and re-compute by hand.
 - **No claim of legal admissibility.** The output is tamper-evident and designed toward
   admissibility; whether a court accepts it is not something software can decide.
-- **No live capture, no decryption.** It reads classic `.pcap` files and looks at metadata
+- **No live capture, no decryption.** It reads `.pcap` and `.pcapng` files and looks at metadata
   (timing, plaintext DNS, connection counts), not encrypted payloads.
 
 See [Limits](reference/limits.md) and [Known limitations](help/known-limitations.md) for the

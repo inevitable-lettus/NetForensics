@@ -37,7 +37,6 @@ Putting an option after the command is a usage error (exit code 2).
 
 ## Input rules
 
-- Classic `.pcap` only. A pcapng file is refused with a hint to convert it
-  (`editcap -F pcap`).
+- `.pcap` or `.pcapng`. Ethernet, Linux cooked capture or raw IP framing.
 - Up to 512 MiB.
 - The file is streamed, never loaded whole into memory.

@@ -40,7 +40,7 @@ usage: python -m backend.cli seal [-h] pcap
 
 | Argument | Meaning |
 |---|---|
-| `pcap` | path to a classic .pcap capture (not pcapng) |
+| `pcap` | path to a .pcap or .pcapng capture |
 
 ## analyze {#analyze}
 
@@ -52,7 +52,7 @@ usage: python -m backend.cli analyze [-h] pcap
 
 | Argument | Meaning |
 |---|---|
-| `pcap` | path to a classic .pcap capture (not pcapng) |
+| `pcap` | path to a .pcap or .pcapng capture |
 
 ## tamper-demo {#tamper-demo}
 
@@ -64,7 +64,7 @@ usage: python -m backend.cli tamper-demo [-h] pcap
 
 | Argument | Meaning |
 |---|---|
-| `pcap` | path to a classic .pcap capture (not pcapng) |
+| `pcap` | path to a .pcap or .pcapng capture |
 
 ## retry-timestamps {#retry-timestamps}
 

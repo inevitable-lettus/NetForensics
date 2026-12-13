@@ -1,4 +1,4 @@
-"""Stage 2 (DNS path) — dpkt bulk parse of a pcap into `Flow`+`DnsFeatures`,
+"""Stage 2 (DNS path) — turn decoded packets into `Flow`+`DnsFeatures`,
 grouped by (src_ip, parent_domain) so the DNS-exfil detector sees accumulated
 query volume per host-per-parent, not one fragment per request/response pair.
 
@@ -8,15 +8,17 @@ transfers, oversized responses) is out of scope for this detector.
 
 from __future__ import annotations
 
-import socket
 import struct
 from collections.abc import Iterable, Iterator
-from datetime import datetime, timezone
+from datetime import datetime
 
 import dpkt
 
 from backend.models import DnsFeatures, Features, Flow
+from backend.parse.capture import Packet, iter_packets
 from backend.parse.entropy import shannon_entropy
+
+DnsQuery = tuple[datetime, str, str, str]  # (timestamp, src_ip, dst_ip, query_name)
 
 
 _DNS_HEADER_LEN = 12
@@ -72,28 +74,19 @@ def _query_names(payload: bytes) -> list[str]:
         return []
 
 
-def _iter_dns_queries(pcap_path: str) -> Iterator[tuple[datetime, str, str, str]]:
-    """Yield (timestamp, src_ip, dst_ip, query_name) for every DNS query packet
-    (UDP dst port 53) in the capture. Single pass — dpkt reads the pcap once;
-    malformed or non-DNS packets are skipped, not raised (bulk-parse noise, not a
-    boundary validation failure)."""
-    with open(pcap_path, "rb") as fh:
-        for ts, buf in dpkt.pcap.Reader(fh):
-            try:
-                eth = dpkt.ethernet.Ethernet(buf)
-            except dpkt.dpkt.UnpackError:
-                continue
-            ip = eth.data
-            if not isinstance(ip, dpkt.ip.IP):
-                continue
-            udp = ip.data
-            if not isinstance(udp, dpkt.udp.UDP) or udp.dport != 53:
-                continue
-            src_ip = socket.inet_ntoa(ip.src)
-            dst_ip = socket.inet_ntoa(ip.dst)
-            timestamp = datetime.fromtimestamp(ts, tz=timezone.utc)
-            for name in _query_names(udp.data):
-                yield timestamp, src_ip, dst_ip, name
+def dns_queries(packet: Packet) -> list[DnsQuery]:
+    """The DNS queries in one packet (UDP, destination port 53); [] otherwise.
+    Malformed DNS is skipped, not raised (bulk-parse noise)."""
+    if packet.protocol != "udp" or packet.dst_port != 53:
+        return []
+    return [(packet.timestamp, packet.src_ip, packet.dst_ip, name)
+            for name in _query_names(packet.payload)]
+
+
+def _iter_dns_queries(pcap_path: str) -> Iterator[DnsQuery]:
+    """Every DNS query in a capture, read on its own (tests and tools)."""
+    for packet in iter_packets(pcap_path):
+        yield from dns_queries(packet)
 
 
 def _split_domain(name: str) -> tuple[str, str]:
@@ -115,7 +108,7 @@ def _split_domain(name: str) -> tuple[str, str]:
 
 
 def _group_dns_queries(
-    records: Iterable[tuple[datetime, str, str, str]],
+    records: Iterable[DnsQuery],
 ) -> dict[tuple[str, str], list[tuple[datetime, str, str]]]:
     """Bucket (timestamp, src_ip, dst_ip, query_name) records by (src_ip,
     parent_domain) — the unit the DNS-exfil detector reasons about: one host's
@@ -164,8 +157,13 @@ def _build_dns_flow(
     )
 
 
-def parse_dns_flows(pcap_path: str) -> list[Flow]:
-    """Bulk-parse a pcap's DNS traffic into one `Flow` per (src_ip,
-    parent_domain), ready for `DnsExfilDetector.run`."""
-    groups = _group_dns_queries(_iter_dns_queries(pcap_path))
+def build_dns_flows(queries: Iterable[DnsQuery]) -> list[Flow]:
+    """One `Flow` per (src_ip, parent_domain), ready for `DnsExfilDetector.run`."""
+    groups = _group_dns_queries(queries)
     return [_build_dns_flow(src_ip, parent, entries) for (src_ip, parent), entries in groups.items()]
+
+
+def parse_dns_flows(pcap_path: str) -> list[Flow]:
+    """A capture's DNS flows on their own (tests, tools); the pipeline uses
+    `capture_parser.parse_capture`."""
+    return build_dns_flows(_iter_dns_queries(pcap_path))
