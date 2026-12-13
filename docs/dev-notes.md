@@ -30,6 +30,7 @@ own code or plain arithmetic.
 16. [verify and tamper-demo on the command line](#16-verify-and-tamper-demo-on-the-command-line-issue-4)
 17. [The user documentation site](#17-the-user-documentation-site-issues-24-31)
 18. [Verification and the tamper test on the web page](#18-verification-and-the-tamper-test-on-the-web-page-issue-5)
+19. [The forensic PDF report](#19-the-forensic-pdf-report-issue-6)
 
 ## Words used throughout
 
@@ -82,7 +83,7 @@ then "Meaning:" in plain words.
 - Classic pcap, Ethernet, IPv4, TCP and UDP only. No pcapng, IPv6 or live capture.
 - The database refuses edits through normal SQL, but someone with write access to the file
   can still change it. The custody chain plus a timestamped head covers that (sections 10, 12).
-- The PDF is minimal.
+- The PDF shows what is stored; it never re-reads the capture (section 19).
 
 ---
 
@@ -523,8 +524,6 @@ only, no colour.
 Listed so nobody mistakes a plan for a feature. Each gets its own section above when it
 lands.
 
-- **Verification in the PDF report (#6):** the CLI and the web page have it (sections 16,
-  17). Report export should also anchor the chain head.
 - **JA3 fingerprinting (4th detector):** deferred; approved design in section 13.
 
 ---
@@ -719,3 +718,30 @@ CLI turns the same error into a warning. The report stands; only its custody ent
 **Limits.** The tamper test needs the stored file (it answers 409 when the file is gone;
 verify reports that case). The open case is kept in the address (`#case=<id>`): a reload,
 a pasted link or an edited hash opens it. There is no case list.
+
+---
+
+## 19. The forensic PDF report (issue #6)
+
+**What it does.** `backend/case_report.py` builds one PDF per case, for the API
+(`GET /api/cases/{id}/report.pdf`) and the CLI (`report <case-id>`). Sections: seal,
+integrity verification, findings, chain of custody. `backend/report/pdf.py` only draws;
+the caller passes the verification result and custody entries in (`ReportContext`).
+
+**Key concept: the report verifies, but records nothing.** At generation time it runs the
+same five checks as `verify`, read-only. It does not append a custody entry or re-anchor.
+Why: a document that changes the thing it describes is harder to defend. Downloading the
+report twice gives the same verdict, and the chain only grows when someone runs `verify`
+on purpose. (Section 12 used to say export should anchor the head; this is the decision.)
+
+**Example.** Seal `synthetic-c2-beacon.pcap` offline, then `report`: verdict INCOMPLETE
+(timestamp `PENDING`, the timestamp check shows NOT RUN), three custody entries (ingest,
+analyze, anchor) and the head hash in full. Flip one stored byte and run `report` again:
+ALTERED, `pcap_digests` FAIL with the sealed and measured hashes.
+
+**Long chains.** The custody table repeats its header on every page; hashes are cut to
+16 characters per row, but the head is printed whole. Tested with 220 entries.
+
+**Limits.** The report is as trustworthy as whoever holds it: it is not signed. A reader
+checks it by running `verify` on the case, or comparing the printed head with the anchor.
+

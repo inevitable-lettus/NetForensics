@@ -5,6 +5,7 @@ parses or judges evidence itself.
     python -m backend.cli [--store DIR] [--offline] seal <pcap>
     python -m backend.cli [--store DIR] [--offline] analyze <pcap>
     python -m backend.cli [--store DIR] [--offline] verify <case-id>
+    python -m backend.cli [--store DIR] report <case-id> [-o FILE]
     python -m backend.cli [--offline] tamper-demo <pcap>
     python -m backend.cli [--store DIR] [--offline] retry-timestamps
 
@@ -31,6 +32,7 @@ from backend.config import CONFIG, Config
 from backend.db.storage import Storage
 from backend.evidence.timestamp import TokenVerifier, make_timestamper
 from backend.evidence.tsa_client import RetryOutcome, Timestamper, retry_all_pending
+from backend.case_report import build_stored_case_pdf
 from backend.case_verification import flip_one_byte, record_verification, verify_stored
 from backend.intake import seal_and_store, stage_and_validate
 from backend.models import (
@@ -107,6 +109,12 @@ def _parser() -> argparse.ArgumentParser:
                                                 "or INCOMPLETE")
     verify.add_argument("case_id", help="case id printed by seal or analyze")
     verify.set_defaults(command=cmd_verify)
+    report = commands.add_parser("report", help="write a case's forensic PDF (verifies "
+                                                "read-only; records nothing)")
+    report.add_argument("case_id", help="case id printed by seal or analyze")
+    report.add_argument("-o", "--output", type=Path,
+                        help="PDF path to write (default: case-<case-id>.pdf)")
+    report.set_defaults(command=cmd_report)
     return parser
 
 
@@ -173,6 +181,16 @@ def cmd_verify(args: argparse.Namespace, config: Config, timestamper: Timestampe
               f"({latest.timestamp_status.value.upper()}); keep a copy outside this system: "
               "a later verify must still find this entry.", file=out)
     return _VERDICT_EXIT[report.verdict]
+
+
+def cmd_report(args: argparse.Namespace, config: Config, timestamper: Timestamper | None,
+               out: TextIO) -> int:
+    storage = Storage.open(config.evidence)
+    pdf = build_stored_case_pdf(storage, args.case_id, config, args.verify_token)
+    target = args.output or Path(f"case-{args.case_id}.pdf")
+    target.write_bytes(pdf)
+    print(f"Report     {target} ({len(pdf)} bytes)", file=out)
+    return EXIT_OK
 
 
 def cmd_tamper_demo(args: argparse.Namespace, config: Config, timestamper: Timestamper | None,

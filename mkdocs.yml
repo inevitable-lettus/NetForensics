@@ -102,6 +102,7 @@ nav:
       - seal: guide/seal.md
       - analyze: guide/analyze.md
       - verify: guide/verify.md
+      - report: guide/report.md
       - retry-timestamps: guide/retry-timestamps.md
       - tamper-demo: guide/tamper-demo.md
   - Concepts:

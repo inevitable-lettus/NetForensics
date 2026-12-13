@@ -287,3 +287,19 @@ def test_verify_of_a_tail_cut_case_prints_the_report_and_writes_nothing(tmp_path
         assert len(log.entries(case_id)) == 3
         assert len(SqliteAnchorLog(store / "netforensics.sqlite").anchors(case_id)) == 2
         assert "nothing was written to its custody chain" in capsys.readouterr().err
+
+
+def test_report_writes_the_pdf_and_records_nothing(tmp_path: Path):
+    store, case_id = _sealed(tmp_path)
+    before = SqliteCustodyLog(store / "netforensics.sqlite").entries(case_id)
+    target = tmp_path / "out.pdf"
+    code, output = _run(store, "report", case_id, "-o", str(target))
+    assert code == EXIT_OK and f"Report     {target}" in output
+    assert target.read_bytes().startswith(b"%PDF")
+    assert SqliteCustodyLog(store / "netforensics.sqlite").entries(case_id) == before
+
+
+def test_report_unknown_case_is_one_error_line(tmp_path: Path, capsys):
+    code, _ = _run(tmp_path / "store", "report", "0" * 32)
+    assert code == EXIT_ERROR
+    assert capsys.readouterr().err.startswith("error:")
