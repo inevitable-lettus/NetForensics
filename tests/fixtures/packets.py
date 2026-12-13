@@ -86,3 +86,24 @@ def tcp_payload_frame(src_ip: str, dst_ip: str, sport: int, dport: int, payload:
                       flags: int = dpkt.tcp.TH_ACK | dpkt.tcp.TH_PUSH) -> bytes:
     tcp = dpkt.tcp.TCP(sport=sport, dport=dport, flags=flags, data=payload)
     return _frame(src_ip, dst_ip, dpkt.ip.IP_PROTO_TCP, bytes(tcp))
+
+
+def ipv6_frame(src_ip: str, dst_ip: str, transport: dpkt.Packet, next_header: int) -> bytes:
+    """Ethernet + IPv6 around a built TCP or UDP segment."""
+    import socket
+    data = bytes(transport)
+    ip6 = dpkt.ip6.IP6(src=socket.inet_pton(socket.AF_INET6, src_ip),
+                       dst=socket.inet_pton(socket.AF_INET6, dst_ip),
+                       nxt=next_header, hlim=64, plen=len(data), data=data)
+    ip6.v = 6
+    eth = dpkt.ethernet.Ethernet(src=b"\x00" * 6, dst=b"\x11" * 6,
+                                 type=dpkt.ethernet.ETH_TYPE_IP6, data=bytes(ip6))
+    return bytes(eth)
+
+
+def write_timed_pcapng(path: Path, packets: list[tuple[float, bytes]], linktype: int = 1) -> Path:
+    with path.open("wb") as fh:
+        writer = dpkt.pcapng.Writer(fh, linktype=linktype)
+        for ts, pkt in packets:
+            writer.writepkt(pkt, ts=ts)
+    return path

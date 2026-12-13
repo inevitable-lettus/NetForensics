@@ -55,8 +55,8 @@ a list of findings, viewable as JSON and as a PDF.
 **Steps.**
 1. **Upload** (`POST /api/cases`, or the CLI, section 11; both use `backend/intake.py`). Written to disk in 1 MiB chunks; over 512 MiB gets HTTP 413.
 2. **Validate** (`ingest/pcap_validation.py`). The first 4 bytes are a "magic number" naming
-   the file type. pcapng and anything else are refused (HTTP 400), so bad input never
-   reaches the detectors.
+   the file type: pcap or pcapng. Anything else, or a link layer the parser cannot
+   decode, is refused (HTTP 400), so bad input never reaches the detectors.
 3. **Seal** (`evidence/seal.py`). Hash the file first, so the fingerprint is of the file as
    received (section 6).
 4. **Parse** (`parse/`). Two `dpkt` passes: DNS summaries (section 3), flows (section 2).
@@ -79,8 +79,7 @@ detector's own decision; a value is never rounded onto its cutoff, so 49.587 sho
 then "Meaning:" in plain words.
 
 **Limits.**
-- The pcap is read twice (DNS, then flows). Fine for small captures.
-- Classic pcap, Ethernet, IPv4, TCP and UDP only. No pcapng, IPv6 or live capture.
+- pcap or pcapng; Ethernet, Linux cooked or raw IP; IPv4 or IPv6; TCP and UDP. No live capture.
 - The database refuses edits through normal SQL, but someone with write access to the file
   can still change it. The custody chain plus a timestamped head covers that (sections 10, 12).
 - The PDF shows what is stored; it never re-reads the capture (section 19).
@@ -93,7 +92,9 @@ then "Meaning:" in plain words.
 because the detectors reason about conversations.
 
 **Steps.**
-1. Decode each packet with `dpkt`; skip anything that is not Ethernet + IPv4 + TCP/UDP.
+1. Read the file once (`parse/capture.py`; pcap or pcapng) and decode each packet with
+   `dpkt`; skip anything that is not TCP/UDP over IPv4 or IPv6. The same pass also
+   collects DNS queries (`parse/capture_parser.py`), so the file is never read twice.
 2. Give each packet a direction-independent key: both endpoints (IP and port) plus
    TCP/UDP, sorted. A packet and its reply get the same key, so they share a flow.
 3. The first packet for a key starts a flow; later ones add to its packet count, byte
@@ -112,6 +113,7 @@ makes only S the source.
 - If a capture starts mid-conversation, the first packet may be a reply and the initiator
   is guessed wrong.
 - `inter_arrival_times` is left empty; the C2 detector computes gaps itself.
+- pcapng with several interfaces: only the first interface's link type is used (dpkt).
 
 ---
 

@@ -36,5 +36,5 @@ again creates another case, so run one of them once per capture.
 - Sealing the same bytes twice creates two cases that share one stored copy.
 - A slow authority can delay the command by up to 5 seconds. Beyond that the case is stored
   `PENDING` and the command still succeeds.
-- Errors: a missing file, a non-pcap file, a pcapng file or a file over 512 MiB print one
+- Errors: a missing file, a file that is not pcap or pcapng, an unsupported link type or a file over 512 MiB print one
   `error:` line and exit with code 1. See [Troubleshooting](../help/troubleshooting.md).

@@ -8,9 +8,9 @@ What the tool accepts, and what it deliberately leaves out. Reasons are in
 
 | Limit | Value |
 |---|---|
-| File type | Classic libpcap `.pcap` (microsecond or nanosecond timestamps, either byte order). pcapng is refused with a hint to convert it (`editcap -F pcap`). |
+| File type | Classic libpcap `.pcap` (microsecond or nanosecond timestamps, either byte order) and `.pcapng` (first interface's link type). |
 | Size | 512 MiB. |
-| Link and network layers | Ethernet, IPv4. |
+| Link and network layers | Ethernet (with VLAN tags), Linux cooked capture, raw IP; IPv4 and IPv6. Other link types are refused with their number. |
 | Transport | TCP and UDP. |
 
 ## Scope decisions

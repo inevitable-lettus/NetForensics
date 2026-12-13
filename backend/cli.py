@@ -105,7 +105,7 @@ def _parser() -> argparse.ArgumentParser:
     ):
         command = commands.add_parser(name, help=help_text)
         command.add_argument("pcap", type=Path,
-                             help="path to a classic .pcap capture (not pcapng)")
+                             help="path to a .pcap or .pcapng capture")
         command.set_defaults(command=handler)
     retry = commands.add_parser("retry-timestamps", help="retry every PENDING seal")
     retry.set_defaults(command=cmd_retry_timestamps)

@@ -18,7 +18,7 @@ them is part of the design.
 
 ## Parsing
 
-- Classic pcap, Ethernet, IPv4, TCP and UDP only; no IPv6, no pcapng.
+- pcap or pcapng; Ethernet, Linux cooked or raw IP; IPv4 or IPv6; TCP and UDP only.
 - No TCP reassembly: a message split across packets is not rebuilt.
 - A UDP conversation reusing one 5-tuple is one flow however long it lasts.
 

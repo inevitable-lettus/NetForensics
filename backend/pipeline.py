@@ -12,8 +12,7 @@ from backend.detectors.ja3 import Ja3Detector
 from backend.detectors.port_scan import PortScanDetector
 from backend.evidence.seal import seal_pcap
 from backend.models import CaseRecord, Finding, Flow, Severity
-from backend.parse.dns_parser import parse_dns_flows
-from backend.parse.flow_parser import parse_flows
+from backend.parse.capture_parser import parse_capture
 from backend.parse.sslbl import Ja3Blocklist
 
 _SEVERITY_ORDER = {Severity.HIGH: 0, Severity.MEDIUM: 1, Severity.LOW: 2, Severity.INFO: 3}
@@ -36,9 +35,8 @@ def analyze_pcap(case_id: str, pcap_path: str, config: Config = CONFIG,
     `blocklist` is the loaded SSLBL JA3 list (`parse.sslbl.load_blocklist`); without
     one the JA3 detector matches nothing, and the caller records that it was skipped."""
     seal = seal_pcap(pcap_path)
-    dns_flows = parse_dns_flows(pcap_path)
-    flows = parse_flows(pcap_path)
-    findings = _run_detectors(config, dns_flows, flows, blocklist)
+    parsed = parse_capture(pcap_path)
+    findings = _run_detectors(config, parsed.dns_flows, parsed.flows, blocklist)
     return CaseRecord(
-        case_id=case_id, seal=seal, findings=tuple(findings), flow_count=len(flows)
+        case_id=case_id, seal=seal, findings=tuple(findings), flow_count=len(parsed.flows)
     )

@@ -14,7 +14,7 @@ chain-head anchoring, persisted append-only in SQLite and driven by the CLI
 (`seal`, `analyze`, `verify`, `tamper-demo`, `retry-timestamps`). All four detectors
 done (DNS exfil, C2 beacon, port scan, JA3). The web page (`frontend/`) covers upload, findings, verification and the tamper test (#5). Test suite green
 (**422 passed**). Walkthrough: [`demo-script.md`](demo-script.md). Plan:
-[`plan.md`](plan.md) "Phase 3 — step plan". Forensic PDF with verification and custody done (#6, 2026-12-13). JA3 detector built (2026-12-13). Remaining development: parser cleanup (single pass, pcapng, IPv6). Tuning and a false-positive eval come after.
+[`plan.md`](plan.md) "Phase 3 — step plan". Forensic PDF with verification and custody done (#6, 2026-12-13). JA3 detector built (2026-12-13). Parser cleanup done (single pass, pcapng, IPv6). Tuning and a false-positive eval come after.
 
 ## Done so far
 
@@ -180,10 +180,15 @@ language, no code) → user researches + writes it → user asks for help only i
 | 7 | **Detector threshold values untuned** | `subdomain_length` 30, `query_rate` 50 per 60s, C2 `min_connections` 10 and max CV 0.1, port-scan 100 ports / 10 hosts / 10s are all marked PROPOSED in `backend/config.py`. Only the 2.5 / 4.2 entropy baselines come from the source proposal. | OPEN: tune in Phase 4 (core/pairing). |
 | 8 | **Cross-detector overlap** | A perfectly paced synthetic scan has near-zero CV and also trips the C2 beacon detector. Real behaviour of the rule, but it can confuse demo pcaps. | OPEN: weigh when curating sample pcaps. |
 | 9 | **Adaptive C2 evades CV check** | Operator-tunable jitter can push CV above 0.1 on purpose. C2 severity is always MEDIUM (one signal, no corroboration). | ACCEPTED limitation; stated in `logic.md` section 2. |
-| 10 | **Parser coverage and cost** | `flow_parser` handles Ethernet/IPv4 TCP/UDP only (no pcapng, no IPv6, no UDP idle timeout). DNS and generic flows are two separate dpkt passes. `Features.inter_arrival_times` is left empty (detectors use flow start times). | OPEN: fold into one pass if large captures matter. |
+| 10 | **Parser coverage and cost** | `flow_parser` handled Ethernet/IPv4 only and DNS + flows were two passes. | RESOLVED 2026-12-13: one read (`parse/capture.py` + `capture_parser.py`), pcap and pcapng, Ethernet/SLL/raw IP, IPv4 and IPv6. Still no UDP idle timeout; pcapng uses the first interface's link type. |
 | 11 | **Interim JSON case store** | `CaseStore` keeps one JSON file per case until the SQLite append-only store (Phase 3 step 6); no tamper-evidence there yet. | RESOLVED by step 6 (PR #13): SQLite append-only tables + triggers; tamper-evidence itself comes from the custody chain (#10) + anchoring (#12). |
 | 12 | **Stale README status** | README listed the upload API, orchestrator, PDF and frontend as unbuilt and said 60 tests; suite is 92. | RESOLVED (#8): README status, layout and run instructions match `main`. |
 
+- **2026-12-13 (cont.)** — **Parser cleanup.** `parse/capture.py` reads pcap or pcapng once
+  and decodes Ethernet/VLAN, Linux cooked and raw IP, IPv4 and IPv6, TCP/UDP into one
+  `Packet` shape; `capture_parser.parse_capture` builds connection and DNS flows from that
+  single pass (pipeline uses it). Upload validation accepts pcapng and names unsupported
+  link types. Risk #10 resolved.
 - **2026-12-13 (cont.)** — **JA3 detector.** `tls_client_hello.py` (ClientHello parse,
   GREASE drop, JA3 string + MD5), flow parser attaches `TlsFeatures` from the initiator's
   first TCP payload, `sslbl.py` loads the local SSLBL CSV (SHA-256 + "Last updated"),

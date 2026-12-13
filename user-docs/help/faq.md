@@ -51,7 +51,8 @@ discovery protocols look like attacks to a rule that only sees randomness and ti
 
 ## Can I use a pcapng file?
 
-Convert it first: `editcap -F pcap in.pcapng out.pcap`.
+Yes. pcapng and classic pcap are both read directly. In a pcapng file with several
+interfaces, only the first interface's link type is used.
 
 ## What about the web interface?
 

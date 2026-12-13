@@ -15,14 +15,16 @@ scanned server became flows of their own, the victim would look like a scanner.
 
 ## What the parser handles
 
-- Classic `.pcap` files with Ethernet framing, IPv4, TCP and UDP.
+- `.pcap` and `.pcapng` files; Ethernet (including VLAN tags), Linux cooked capture and
+  raw IP framing; IPv4 and IPv6; TCP and UDP.
+- The file is read once: connection flows and DNS flows are built from the same pass.
 - TCP starts a new flow when a fresh SYN reappears on the same 5-tuple.
 - DNS queries are parsed separately and grouped by parent domain, so the DNS detector can
   look at subdomains.
 
 ## What it ignores
 
-- IPv6, pcapng, and any other link or network protocol.
+- Any other link or network protocol (ICMP, Wi-Fi radio headers, tunnels).
 - TCP reassembly: it never rebuilds a byte stream, so it cannot see inside a split message.
 - A UDP conversation that reuses one 5-tuple stays one flow however long it lasts.
 
