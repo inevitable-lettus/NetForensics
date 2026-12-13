@@ -1,6 +1,6 @@
 # The detectors
 
-Three detectors ship. A fourth, JA3 fingerprinting, is designed but not built.
+Four detectors ship: DNS exfiltration, C2 beaconing, port scan and JA3 fingerprinting.
 Cutoffs below are the defaults in [Configuration](../reference/configuration.md); most are
 starting values, not tuned against real traffic.
 
@@ -46,10 +46,20 @@ A host probing many ports or many machines in a short time is doing reconnaissan
 - **Fires when:** at least **100 distinct ports** or at least **10 distinct hosts** in that window.
 - **Severity:** HIGH if both cutoffs are met, otherwise MEDIUM.
 
-## JA3 fingerprinting (planned)
+## JA3 fingerprinting
 
-Match the TLS handshake fingerprint of a client against a published malware blocklist. The
-design is approved and not built; it is not part of the current tool.
+A TLS connection starts with a plain-text ClientHello listing what the client supports.
+Its fields, joined and hashed (MD5), give a fingerprint (JA3) that tends to identify the
+program. Nothing is decrypted.
+
+- **Measures:** the JA3 of the first data packet each client sends in a TCP flow, with
+  GREASE filler values removed.
+- **Fires when:** the JA3 is on the local copy of the abuse.ch SSLBL JA3 list
+  (`python scripts/fetch_sslbl.py` downloads it; `--ja3-blocklist FILE` picks another).
+- **Severity:** always MEDIUM. A match is a lead, not proof: programs can share a
+  fingerprint, and the list was last updated 2021-08-03.
+- **No list, no check.** Without the file JA3 is skipped, and the case's custody log
+  says so.
 
 ## Reading the numbers yourself
 

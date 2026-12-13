@@ -18,6 +18,7 @@ the repository root. The full option list is generated in the
 | Option | Meaning |
 |---|---|
 | `--store DIR` | Where cases live. Default `evidence_store/` in the current directory. Holds the database, the stored captures and staging files together. |
+| `--ja3-blocklist FILE` | JA3 list in abuse.ch SSLBL CSV format. Default `sample-pcaps/sslbl_ja3.cache` (`python scripts/fetch_sslbl.py`); a missing default file means JA3 is skipped. |
 | `--offline` | Never contact the timestamp authority. Seals and anchors stay `PENDING`; nothing is faked. |
 
 ```bash

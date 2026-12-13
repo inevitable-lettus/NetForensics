@@ -25,6 +25,7 @@ from backend.evidence.custody import CustodyEvent, build_entry
 from backend.evidence.tsa_client import Timestamper, retry_pending
 from backend.ingest.pcap_validation import validate_pcap_file
 from backend.models import CaseRecord, SealRecord
+from backend.parse.sslbl import Ja3Blocklist, load_blocklist
 from backend.pipeline import analyze_pcap
 
 logger = logging.getLogger(__name__)
@@ -58,13 +59,15 @@ def seal_and_store(
     Raises `StoredEvidenceCorruptError` if identical evidence is already stored but
     no longer matches its hash."""
     try:
-        record = analyze_pcap(case_id, str(staged), config)
+        blocklist = load_blocklist(config.tls_client.sslbl_cache_path)
+        record = analyze_pcap(case_id, str(staged), config, blocklist)
     except BaseException:
         storage.evidence.discard_staged(case_id)
         raise
     storage.evidence.commit(staged, record.seal.sha256_hash)
     storage.cases.save(record)
-    append_custody(storage, record.seal, _intake_events(record), timestamper, config)
+    append_custody(storage, record.seal, _intake_events(record, blocklist, config),
+                   timestamper, config)
     if timestamper is None:
         return record
     return _try_timestamp_once(storage.cases, case_id, timestamper, config)
@@ -98,16 +101,31 @@ def append_custody(
     storage.custody.append(build_entry(seal, head, anchor_event(anchor), datetime.now(timezone.utc)))
 
 
-def _intake_events(record: CaseRecord) -> list[CustodyEvent]:
+def _blocklist_record(blocklist: Ja3Blocklist | None, config: Config) -> tuple[str, dict | None]:
+    """How the JA3 check ran, for the analyze event: which list (by SHA-256), or that
+    it was skipped, so an empty JA3 result is never read as a clean one."""
+    if blocklist is None:
+        path = config.tls_client.sslbl_cache_path
+        return f" JA3 not checked: no blocklist at {path}.", None
+    return (f" JA3 checked against {len(blocklist.entries)} SSLBL entries "
+            f"(list updated {blocklist.last_updated or 'unknown'}).",
+            {"source": blocklist.source, "sha256": blocklist.sha256,
+             "last_updated": blocklist.last_updated, "entries": len(blocklist.entries)})
+
+
+def _intake_events(record: CaseRecord, blocklist: Ja3Blocklist | None,
+                   config: Config) -> list[CustodyEvent]:
     seal = record.seal
+    ja3_note, ja3_list = _blocklist_record(blocklist, config)
     return [
         CustodyEvent(record.case_id, "ingest",
                      f"Received and sealed {seal.pcap_filename} ({seal.pcap_size_bytes} bytes).",
                      {"pcap_hash": seal.pcap_hash, "sha256_hash": seal.sha256_hash,
                       "pcap_size_bytes": seal.pcap_size_bytes}),
         CustodyEvent(record.case_id, "analyze",
-                     f"Analysed: {record.flow_count} flows, {len(record.findings)} findings.",
-                     {"flow_count": record.flow_count,
+                     f"Analysed: {record.flow_count} flows, {len(record.findings)} findings."
+                     + ja3_note,
+                     {"flow_count": record.flow_count, "ja3_blocklist": ja3_list,
                       "findings": [{"detector": f.detector, "severity": f.severity.value,
                                     "what": f.what} for f in record.findings]}),
     ]

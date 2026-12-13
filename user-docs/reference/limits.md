@@ -19,7 +19,8 @@ What the tool accepts, and what it deliberately leaves out. Reasons are in
 - **No TCP reassembly.** Anything split across packets is not rebuilt.
 - **Metadata only.** No decryption; detectors use timing, plaintext DNS and connection counts.
 - **No machine learning** in the detection core.
-- **Three detectors today.** JA3 fingerprinting is designed, not built.
+- **JA3 reads one packet.** A ClientHello split over several TCP segments is missed; QUIC is not seen.
+- **The JA3 list is old.** abuse.ch last updated it 2021-08-03 (97 entries).
 - **One timestamp authority**, with its certificate pinned. Revocation is not checked.
 
 ## Evidence layer

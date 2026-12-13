@@ -68,7 +68,7 @@ NetForensics/
 ├── backend/
 │   ├── ingest/            upload validation (pcap magic/format checks)
 │   ├── parse/             Stage 2 — dpkt flow reconstruction (PyShark path planned)
-│   ├── detectors/         Stage 3 — one module per detector (dns_exfil, c2_beacon, port_scan; ja3_fingerprint planned)
+│   ├── detectors/         Stage 3 — one module per detector (dns_exfil, c2_beacon, port_scan, ja3)
 │   ├── evidence/          Stage 1 — seal (BLAKE3 + SHA-256); custody log, RFC 3161 timestamps, verification, anchoring
 │   ├── report/            Stage 4 — PDF generation
 │   ├── db/                storage contracts (interfaces.py) + SQLite append-only cases/seals/findings/custody + content-addressed pcap store (blobs/<sha256>)

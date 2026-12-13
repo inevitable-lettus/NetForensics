@@ -163,9 +163,18 @@ Each is a transparent rule, not a model.
   **abuse.ch SSLBL** blocklist.
 - **Signal:** C2 clients typically do not randomise their handshakes, so a JA3 match to a
   known-malware fingerprint is valid.
-- **Threshold / baseline:** Exact match against the SSLBL feed (binary).
-- **Evidence string (example):** *"TLS client from `<src>` has JA3 `<hash>`, matching
-  abuse.ch SSLBL entry for malware family `<family>`."*
+- **Threshold / baseline:** Exact match against the SSLBL feed (binary). One finding per
+  (source IP, JA3). Severity always MEDIUM: a match is a lead, not proof.
+- **Mechanism (built 2026-12-13):** the initiator's first non-empty TCP payload in each
+  flow is parsed as a ClientHello (`backend/parse/tls_client_hello.py`, dpkt only, no
+  tshark). JA3 = MD5 of `version,ciphers,extensions,curves,point_formats` (decimal, wire
+  order, `-` within a field), GREASE (RFC 8701) removed. The list is a local file
+  (`Config.tls_client.sslbl_cache_path`, fetched by `scripts/fetch_sslbl.py`); the
+  detector never uses the network. The case's `analyze` custody event records the list's
+  SHA-256, update date and size, or that JA3 was not checked because no list was present.
+- **Evidence string (example):** *"TLS client 10.0.0.5, JA3 `<hash>`: connections with this
+  fingerprint 5 (cutoff: at least 1, met; on JA3 blocklist sslbl_ja3.cache as 'Dridex', list
+  last updated 2021-08-03 14:33:44 UTC, list SHA-256 …). Meaning: …"*
 - **JA3 caveat:** JA3 is unreliable for *general browser* fingerprinting (modern browsers
   randomise handshake order) but remains valid against a *malware blocklist*. **JA4** is
   the forward-looking successor and a natural upgrade path — not implemented now.

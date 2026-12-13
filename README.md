@@ -31,7 +31,7 @@ the piece this project is built around.
 | **DNS exfiltration** | Shannon entropy of subdomains + length + query rate to one parent domain | *"…longest subdomain `a8f3…`: Shannon entropy 4.40 bits/char (cutoff: at least 4.2, met; benign baseline about 2.5); …"* |
 | **C2 beaconing** | Coefficient of variation of inter-arrival times between a host pair | *"Host X to Y: connections 45 (cutoff: at least 10, met); coefficient of variation of the gaps 0.033 (cutoff: at most 0.1, met; …)"* |
 | **Port scan / recon** | Distinct ports/hosts one source touches within a sliding time window | *"Source X, busiest 10 s window: distinct destination ports 850 (cutoff: at least 100, met); distinct destination hosts 12 (cutoff: at least 10, met)…"* |
-| **JA3 fingerprinting** *(planned)* | TLS handshake fingerprint matched against the abuse.ch SSLBL malware blocklist | *"TLS client from X has JA3 `hash`, matching SSLBL entry for family Y"* |
+| **JA3 fingerprinting** | TLS ClientHello fingerprint matched against the abuse.ch SSLBL malware blocklist (local copy) | *"TLS client X, JA3 `hash`: connections with this fingerprint 5 (cutoff: at least 1, met; on JA3 blocklist sslbl_ja3.cache as 'Dridex', list last updated 2021-08-03 …)"* |
 
 Every finding carries **what** was flagged, **why** it's suspicious in plain
 language, and the **supporting data** (measured value vs. benign baseline) —
@@ -70,15 +70,15 @@ Actively built in public increments, not finished. Current state:
 - Case verification with chain-head anchoring, so a cut-off chain end is detected
   (`backend/evidence/verify.py`, `anchor.py`)
 - Append-only SQLite storage with a content-addressed pcap store (`backend/db/`)
-- Command line: `seal`, `analyze`, `verify`, `tamper-demo`, `retry-timestamps`
+- Command line: `seal`, `analyze`, `verify`, `report`, `tamper-demo`, `retry-timestamps`
   (`backend/cli.py`)
-- FastAPI upload/case/report API and PDF report (`backend/api/`, `backend/report/`)
+- FastAPI upload/case/report API and forensic PDF (seal, verification, findings, custody) (`backend/api/`, `backend/report/`)
 - Web page (`frontend/`, React + TypeScript): upload a capture, see its seal and
   findings, verify the case (all five checks) and run the tamper test on a throwaway copy
-- 374 passing tests across all of the above (live-network tests are opt-in)
+- 422 passing tests across all of the above (live-network tests are opt-in)
 
-**Not yet built**
-- JA3 fingerprinting detector (4th of four, deliberately deferred)
+- JA3 fingerprinting against a local copy of the abuse.ch SSLBL list
+  (`backend/detectors/ja3.py`; `python scripts/fetch_sslbl.py` fetches the list)
 
 See [`docs/handoff.md`](docs/handoff.md) for the live, detailed build log —
 what's done, what's next, and open decisions — updated every working session.

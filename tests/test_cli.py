@@ -303,3 +303,26 @@ def test_report_unknown_case_is_one_error_line(tmp_path: Path, capsys):
     code, _ = _run(tmp_path / "store", "report", "0" * 32)
     assert code == EXIT_ERROR
     assert capsys.readouterr().err.startswith("error:")
+
+
+def test_analyze_with_ja3_blocklist_prints_the_ja3_finding(tmp_path: Path):
+    from tests.fixtures.packets import client_hello, tcp_payload_frame
+    listing = tmp_path / "list.csv"
+    listing.write_text("# Last updated: 2021-08-03 14:33:44 UTC\n"
+                       "d513a2c384da97e772fef72dfe6d8276,2017-07-14 18:08:15,"
+                       "2019-07-27 20:42:54,Dridex\n")
+    pcap = write_timed_pcap(tmp_path / "tls.pcap", [
+        (1_700_000_000.0, syn_frame("10.0.0.5", "198.51.100.9", 50000, 443)),
+        (1_700_000_000.1, tcp_payload_frame("10.0.0.5", "198.51.100.9", 50000, 443,
+                                            client_hello())),
+    ])
+    code, output = _run(tmp_path / "store", "--ja3-blocklist", str(listing), "analyze", str(pcap))
+    assert code == EXIT_OK
+    assert "on JA3 blocklist list.csv as 'Dridex'" in output
+
+
+def test_missing_ja3_blocklist_file_is_one_error_line(tmp_path: Path, capsys):
+    code, _ = _run(tmp_path / "store", "--ja3-blocklist", str(tmp_path / "nope"),
+                   "analyze", str(_beacon_pcap(tmp_path)))
+    assert code == EXIT_ERROR
+    assert "--ja3-blocklist" in capsys.readouterr().err
