@@ -24,7 +24,7 @@ own code or plain arithmetic.
 10. [Custody hash chain](#10-custody-hash-chain)
 11. [The command-line tool](#11-the-command-line-tool)
 12. [Not built yet](#12-not-built-yet)
-13. [JA3 fingerprinting (approved design, not built)](#13-ja3-fingerprinting-approved-design-not-built)
+13. [JA3 fingerprinting](#13-ja3-fingerprinting)
 14. [Decisions log](#14-decisions-log)
 15. [Case verification and chain-head anchoring](#15-case-verification-and-chain-head-anchoring-issue-12)
 16. [verify and tamper-demo on the command line](#16-verify-and-tamper-demo-on-the-command-line-issue-4)
@@ -524,14 +524,13 @@ only, no colour.
 Listed so nobody mistakes a plan for a feature. Each gets its own section above when it
 lands.
 
-- **JA3 fingerprinting (4th detector):** deferred; approved design in section 13.
 
 ---
 
-## 13. JA3 fingerprinting (approved design, not built)
+## 13. JA3 fingerprinting
 
-_Human approved the design on 2026-10-22. Built one function at a time, each reviewed
-before the next. No JA3 code exists yet._
+_Design approved 2026-10-22; built 2026-12-13 (`backend/parse/tls_client_hello.py`,
+`backend/parse/sslbl.py`, `backend/detectors/ja3.py`)._
 
 **What it does.** Gives each program that opens a TLS (HTTPS encryption) connection a short
 ID and flags IDs found on a malware list. Nothing is decrypted.
@@ -556,6 +555,17 @@ modern clients vary per connection, so they are dropped first.
 
 String `771,4865-4866-49195,0-23-65281-10-11,29-23-24,0` has MD5
 `d513a2c384da97e772fef72dfe6d8276` (computed with Python `hashlib`).
+
+**How it runs.** The flow parser reads the client's first data packet of each TCP flow
+as a possible ClientHello. The pipeline loads the list from `sample-pcaps/sslbl_ja3.cache`
+(`python scripts/fetch_sslbl.py` writes it; `--ja3-blocklist FILE` picks another). One
+MEDIUM finding per client IP and fingerprint. No list: JA3 is skipped, and the `analyze`
+custody entry says "JA3 not checked", so silence is never read as clean.
+
+**Demo.** The real list publishes only hashes, so no capture can be built to match it.
+`make_synthetic_pcaps.py` writes `synthetic-ja3.pcap` (5 TLS connections, JA3
+`1b6830267216b0aa13ae6fcedfb0487a`) and `synthetic-ja3-blocklist.cache`, one entry labelled
+SYNTHETIC-DEMO. `analyze --ja3-blocklist sample-pcaps/synthetic-ja3-blocklist.cache` fires.
 
 **Decisions (2026-10-22).** Parse with `dpkt`, no `tshark`. Match against the abuse.ch
 SSLBL list as a local file; the detector never uses the network. Severity always `MEDIUM`;

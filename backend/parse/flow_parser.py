@@ -7,6 +7,10 @@ fixed). A flow is bidirectional: both directions of a conversation fold into one
 matters — if server replies became their own flows, a scanned host would look
 like a scanner itself.
 
+TLS: the initiator's first non-empty TCP payload is read once as a possible
+ClientHello (`tls_client_hello`); when it is one, the flow carries its JA3 in
+`Features.tls`. A ClientHello split over several segments is missed (no reassembly).
+
 Known limitation: a UDP conversation that reuses one 5-tuple stays one flow
 (no idle timeout); TCP splits into a new flow when a fresh SYN reappears.
 """
@@ -20,7 +24,8 @@ from datetime import datetime, timezone
 
 import dpkt
 
-from backend.models import Features, Flow
+from backend.models import Features, Flow, TlsFeatures
+from backend.parse.tls_client_hello import ja3_hash, ja3_string, parse_client_hello
 
 _FlowKey = tuple[tuple[str, int], tuple[str, int], str]
 
@@ -35,6 +40,7 @@ class _Packet:
     protocol: str
     size_bytes: int
     opens_connection: bool  # TCP SYN without ACK — the first packet of a handshake
+    payload: bytes = b""    # TCP application bytes; empty for UDP (only TLS reads it)
 
 
 @dataclass
@@ -45,11 +51,28 @@ class _OpenFlow:
     last_timestamp: datetime
     packet_count: int = 0
     byte_count: int = 0
+    tls: TlsFeatures | None = None
+    client_payload_seen: bool = False
 
     def add(self, packet: _Packet) -> None:
         self.last_timestamp = max(self.last_timestamp, packet.timestamp)
         self.packet_count += 1
         self.byte_count += packet.size_bytes
+        if packet.payload and not self.client_payload_seen and self._from_initiator(packet):
+            self.client_payload_seen = True
+            self.tls = _tls_features(packet.payload)
+
+    def _from_initiator(self, packet: _Packet) -> bool:
+        return (packet.src_ip, packet.src_port) == (self.first.src_ip, self.first.src_port)
+
+
+def _tls_features(payload: bytes) -> TlsFeatures | None:
+    """JA3 of the client's first payload, or None when it is not a ClientHello."""
+    hello = parse_client_hello(payload)
+    if hello is None:
+        return None
+    text = ja3_string(hello)
+    return TlsFeatures(ja3=ja3_hash(text), ja3_string=text, server_name=hello.server_name)
 
 
 def _decode_packet(ts: float, buf: bytes) -> _Packet | None:
@@ -64,10 +87,10 @@ def _decode_packet(ts: float, buf: bytes) -> _Packet | None:
         return None
     segment = ip.data
     if isinstance(segment, dpkt.tcp.TCP):
-        protocol = "tcp"
+        protocol, payload = "tcp", bytes(segment.data)
         opens = bool(segment.flags & dpkt.tcp.TH_SYN) and not segment.flags & dpkt.tcp.TH_ACK
     elif isinstance(segment, dpkt.udp.UDP):
-        protocol, opens = "udp", False
+        protocol, opens, payload = "udp", False, b""
     else:
         return None
     return _Packet(
@@ -79,6 +102,7 @@ def _decode_packet(ts: float, buf: bytes) -> _Packet | None:
         protocol=protocol,
         size_bytes=len(buf),
         opens_connection=opens,
+        payload=payload,
     )
 
 
@@ -114,7 +138,8 @@ def _to_flow(open_flow: _OpenFlow) -> Flow:
         start_time=first.timestamp,
         end_time=open_flow.last_timestamp,
         features=Features(
-            packet_count=open_flow.packet_count, byte_count=open_flow.byte_count
+            packet_count=open_flow.packet_count, byte_count=open_flow.byte_count,
+            tls=open_flow.tls,
         ),
     )
 

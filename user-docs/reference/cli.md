@@ -16,6 +16,7 @@ repository root. Options that apply to every command go **before** the command n
 | Argument | Meaning |
 |---|---|
 | `--store` `STORE` | evidence store directory (default: evidence_store) |
+| `--ja3-blocklist` `FILE` | SSLBL-format JA3 list for seal/analyze/tamper-demo (default: sample-pcaps/sslbl_ja3.cache; missing file = JA3 skipped) |
 | `--offline` | never contact the TSA; timestamps and anchors stay PENDING |
 
 ## Commands

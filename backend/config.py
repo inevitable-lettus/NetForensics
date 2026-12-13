@@ -39,7 +39,12 @@ class PortScanConfig:
 
 @dataclass(frozen=True)
 class TlsClientConfig:
-    sslbl_cache_path: str = "sample-pcaps/sslbl_ja3.cache"  # local cache of abuse.ch feed
+    # Local copy of the abuse.ch SSLBL JA3 list (scripts/fetch_sslbl.py writes it).
+    # Detection never uses the network; a missing file means JA3 is skipped and
+    # the case's custody log says so.
+    sslbl_cache_path: str = "sample-pcaps/sslbl_ja3.cache"
+    sslbl_url: str = "https://sslbl.abuse.ch/blacklist/ja3_fingerprints.csv"
+    sslbl_max_bytes: int = 1024 * 1024  # the real list is ~8 KB; refuse anything huge
 
 
 # --------------------------------------------------------------------------- #

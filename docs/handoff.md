@@ -11,11 +11,10 @@ holds where the build is, what to do next, and unresolved decisions. For the des
 **Phase 3 — evidence-integrity layer and user documentation site built (2026-11-09).** Seal (dual
 hash) → RFC 3161 timestamp (PENDING + retry offline) → hash-chained custody → verify with
 chain-head anchoring, persisted append-only in SQLite and driven by the CLI
-(`seal`, `analyze`, `verify`, `tamper-demo`, `retry-timestamps`). Three of four detectors
-done (DNS exfil, C2 beacon, port scan). JA3 fingerprinting **deliberately deferred** (user
-call, 2026-09-19). The web page (`frontend/`) covers upload, findings, verification and the tamper test (#5). Test suite green
-(**387 passed**). Walkthrough: [`demo-script.md`](demo-script.md). Plan:
-[`plan.md`](plan.md) "Phase 3 — step plan". Forensic PDF with verification and custody done (#6, 2026-12-13). Remaining development: JA3 (Garv chose "as specced", 2026-12-13), parser cleanup (single pass, pcapng, IPv6). Tuning and a false-positive eval come after.
+(`seal`, `analyze`, `verify`, `tamper-demo`, `retry-timestamps`). All four detectors
+done (DNS exfil, C2 beacon, port scan, JA3). The web page (`frontend/`) covers upload, findings, verification and the tamper test (#5). Test suite green
+(**422 passed**). Walkthrough: [`demo-script.md`](demo-script.md). Plan:
+[`plan.md`](plan.md) "Phase 3 — step plan". Forensic PDF with verification and custody done (#6, 2026-12-13). JA3 detector built (2026-12-13). Remaining development: parser cleanup (single pass, pcapng, IPv6). Tuning and a false-positive eval come after.
 
 ## Done so far
 
@@ -79,7 +78,7 @@ a teaching explanation, human review before merge; plumbing is written directly.
       `MEDIUM` severity (no second corroborating signal) — confirm or supply a named
       second-axis config field if a HIGH tier is wanted.
 - [x] Port-scan detector (fan-out: distinct ports/hosts per source in a window).
-- [ ] JA3 fingerprinting (hash + SSLBL match) — **deferred** until evidence layer done.
+- [x] JA3 fingerprinting (hash + SSLBL match) — built 2026-12-13, dpkt only.
 - [x] Upload endpoint (`backend/api/app.py`, `/api/cases`), pipeline orchestrator
       (`backend/pipeline.py`), generic flow parser (`backend/parse/flow_parser.py`),
       upload validation (`backend/ingest/pcap_validation.py`), interim JSON-per-case
@@ -185,6 +184,13 @@ language, no code) → user researches + writes it → user asks for help only i
 | 11 | **Interim JSON case store** | `CaseStore` keeps one JSON file per case until the SQLite append-only store (Phase 3 step 6); no tamper-evidence there yet. | RESOLVED by step 6 (PR #13): SQLite append-only tables + triggers; tamper-evidence itself comes from the custody chain (#10) + anchoring (#12). |
 | 12 | **Stale README status** | README listed the upload API, orchestrator, PDF and frontend as unbuilt and said 60 tests; suite is 92. | RESOLVED (#8): README status, layout and run instructions match `main`. |
 
+- **2026-12-13 (cont.)** — **JA3 detector.** `tls_client_hello.py` (ClientHello parse,
+  GREASE drop, JA3 string + MD5), flow parser attaches `TlsFeatures` from the initiator's
+  first TCP payload, `sslbl.py` loads the local SSLBL CSV (SHA-256 + "Last updated"),
+  `detectors/ja3.py` (MEDIUM, one finding per src+JA3). Analyze custody event records the
+  list or "JA3 not checked". CLI `--ja3-blocklist`, `scripts/fetch_sslbl.py`, synthetic
+  JA3 pcap + labelled demo list. Live list confirmed: 97 entries, updated 2021-08-03.
+  Stale sample README entries (iodine crash) fixed.
 - **2026-12-13** — **Issue #6 forensic PDF.** `backend/case_report.py` (shared by API and
   the new CLI `report` command) verifies read-only and passes `ReportContext` to
   `backend/report/pdf.py`: verification section, custody table (repeating header, short

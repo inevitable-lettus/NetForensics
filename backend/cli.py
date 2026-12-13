@@ -75,6 +75,7 @@ def main(
     config = _with_store(config, args.store)
     timestamper = None if args.offline else timestamper
     try:
+        config = _with_ja3_blocklist(config, args.ja3_blocklist)
         return args.command(args, config, timestamper, out)
     except (OSError, ValueError, LookupError, sqlite3.Error) as error:
         print(f"error: {error}", file=sys.stderr)
@@ -90,6 +91,9 @@ def _parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--store", type=Path, help="evidence store directory "
                         f"(default: {CONFIG.evidence.evidence_store_dir})")
+    parser.add_argument("--ja3-blocklist", type=Path, metavar="FILE",
+                        help="SSLBL-format JA3 list for seal/analyze/tamper-demo (default: "
+                        f"{CONFIG.tls_client.sslbl_cache_path}; missing file = JA3 skipped)")
     parser.add_argument("--offline", action="store_true",
                         help="never contact the TSA; timestamps and anchors stay PENDING")
     commands = parser.add_subparsers(required=True, metavar="command")
@@ -116,6 +120,14 @@ def _parser() -> argparse.ArgumentParser:
                         help="PDF path to write (default: case-<case-id>.pdf)")
     report.set_defaults(command=cmd_report)
     return parser
+
+
+def _with_ja3_blocklist(config: Config, blocklist: Path | None) -> Config:
+    if blocklist is None:
+        return config
+    if not blocklist.is_file():
+        raise FileNotFoundError(f"--ja3-blocklist {blocklist} is not a file.")
+    return replace(config, tls_client=replace(config.tls_client, sslbl_cache_path=str(blocklist)))
 
 
 def _with_store(config: Config, store: Path | None) -> Config:

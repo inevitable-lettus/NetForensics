@@ -52,3 +52,37 @@ def write_timed_pcap(path: Path, packets: list[tuple[float, bytes]]) -> Path:
             fh.write(struct.pack("<IIII", seconds, micros, len(pkt), len(pkt)))
             fh.write(pkt)
     return path
+
+
+def _vec(data: bytes, length_bytes: int = 2) -> bytes:
+    return len(data).to_bytes(length_bytes, "big") + data
+
+
+def client_hello(
+    ciphers: tuple[int, ...] = (2570, 4865, 4866, 49195),
+    extensions: tuple[int, ...] = (2570, 0, 23, 65281, 10, 11),
+    curves: tuple[int, ...] = (6682, 29, 23, 24),
+    point_formats: tuple[int, ...] = (0,),
+    server_name: str = "example.com",
+    version: int = 0x0303,
+) -> bytes:
+    """One TLS record holding a ClientHello. Defaults are the dev-notes section 13
+    worked example (JA3 d513a2c384da97e772fef72dfe6d8276). Extension bodies are real
+    for SNI (0), supported_groups (10) and ec_point_formats (11), empty otherwise."""
+    bodies = {
+        0: _vec(b"\x00" + _vec(server_name.encode())),
+        10: _vec(b"".join(c.to_bytes(2, "big") for c in curves)),
+        11: _vec(bytes(point_formats), 1),
+    }
+    exts = b"".join(e.to_bytes(2, "big") + _vec(bodies.get(e, b"")) for e in extensions)
+    body = (version.to_bytes(2, "big") + b"\x42" * 32 + _vec(b"", 1)
+            + _vec(b"".join(c.to_bytes(2, "big") for c in ciphers))
+            + _vec(b"\x00", 1) + _vec(exts))
+    handshake = b"\x01" + len(body).to_bytes(3, "big") + body
+    return b"\x16\x03\x01" + _vec(handshake)
+
+
+def tcp_payload_frame(src_ip: str, dst_ip: str, sport: int, dport: int, payload: bytes,
+                      flags: int = dpkt.tcp.TH_ACK | dpkt.tcp.TH_PUSH) -> bytes:
+    tcp = dpkt.tcp.TCP(sport=sport, dport=dport, flags=flags, data=payload)
+    return _frame(src_ip, dst_ip, dpkt.ip.IP_PROTO_TCP, bytes(tcp))

@@ -5,7 +5,8 @@ Curated captures for exercising each detector (open risk #2 in
 git-ignored. Synthetic ones are generated; real ones are downloaded and verified.
 
 ```
-python scripts/make_synthetic_pcaps.py   # 4 tiny deterministic files, no network
+python scripts/make_synthetic_pcaps.py   # 5 tiny deterministic files + a demo JA3 list, no network
+python scripts/fetch_sslbl.py            # the real abuse.ch SSLBL JA3 list -> sslbl_ja3.cache
 python scripts/fetch_sample_pcaps.py     # 9 real captures, SHA-256 verified (~25 MB)
 ```
 
@@ -23,6 +24,7 @@ Seeded and built from a fixed epoch, so bytes and seal hash are stable.
 | `synthetic-dns-exfil.pcap` | 15.6 KB | `dns_exfil` HIGH (120 queries/60s, 40-char random labels) |
 | `synthetic-c2-beacon.pcap` | 1.4 KB | `c2_beacon` MEDIUM (20 connections, 60s +/-1s) |
 | `synthetic-port-scan.pcap` | 14.0 KB | `port_scan` MEDIUM (200 ports in ~5s). Probe gaps are jittered on purpose: an evenly paced scan also trips `c2_beacon` (risk #8) |
+| `synthetic-ja3.pcap` | 1.3 KB | `ja3` MEDIUM, **only with** `--ja3-blocklist sample-pcaps/synthetic-ja3-blocklist.cache` (5 TLS connections, JA3 `1b6830267216b0aa13ae6fcedfb0487a`, listed as SYNTHETIC-DEMO). The real SSLBL list publishes only MD5s, so no capture can be built to match it |
 
 ## Real captures (downloaded, never committed)
 
@@ -36,7 +38,7 @@ Seeded and built from a fixed epoch, so bytes and seal hash are stable.
 | `dns-dnsextrator.pcap` | 8.8 KB | `dns_exfil` HIGH | same |
 | `dns-sods.pcap` | 191 KB | `dns_exfil` HIGH (487 flows) | same |
 | `dns-dnscat2.pcap` | 3.6 KB | `c2_beacon` MEDIUM only (12 queries at ~1s). Too short for `dns_exfil`: a real gap | same |
-| `dns-iodine.pcap` | 3.5 KB | **crashes the parser**, see below | same |
+| `dns-iodine.pcap` | 3.5 KB | parses since issue #16 (non-UTF-8 labels measured as raw bytes); findings not re-measured here | same |
 
 CTU data: <https://www.stratosphereips.org/datasets-overview>, mirror
 <https://mcfp.felk.cvut.cz/publicDatasets/> (index says CC BY; the dataset FAQ says
@@ -55,17 +57,13 @@ traffic with some Windows lab-VM noise; read the per-capture README before quoti
 
 ## Known issues these files expose
 
-1. **`dns-iodine.pcap` raises `UnicodeDecodeError`** inside the DNS parse
-   (a label with a non-UTF-8 byte, from `dpkt`'s name decoding). `analyze_pcap`
-   dies, so an upload of such a capture would fail. Same for elastic/examples
-   `dns-tunnel-iodine.pcap` (Apache-2.0, 77 KB, not included for that reason).
+1. ~~`dns-iodine.pcap` crashed the DNS parse~~ (non-UTF-8 label): fixed, issue #16 (PR #18).
 2. ~~SSDP multicast triggers a C2 false positive~~ (`ctu-185-1`): fixed, issue #17.
 3. **DNS exfil needs volume**: `dns-dnscat2.pcap` has tunnel traffic
    but only 12 queries, below the rate/length corroboration needed.
-4. **JA3: no sample yet.** No licence-clear small capture with a known abuse.ch
-   SSLBL match was found. Note the SSLBL JA3 CSV header reads "Last updated:
-   2021-08-03", so the feed may be stale. Check before building the JA3 detector.
-   Plan: generate a ClientHello pcap ourselves, same way as the synthetic ones.
+4. **JA3: no real sample.** No licence-clear capture with a known SSLBL match was found,
+   and the SSLBL JA3 list was last updated 2021-08-03 (97 entries). The synthetic
+   capture plus its labelled demo list stands in for the demo.
 
 `sslbl_ja3.cache` (the locally cached abuse.ch JA3 blocklist) also lives here and
 is git-ignored.

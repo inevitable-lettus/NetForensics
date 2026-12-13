@@ -14,7 +14,7 @@ them is part of the design.
 | **Content networks look like tunnels.** | Long random-looking host names exist legitimately. Four parent domains are allowlisted; expect more false positives elsewhere. |
 | **Thresholds are untuned.** | Most cutoffs are *proposed* starting values, [listed here](../reference/configuration.md). |
 | **Encrypted traffic is opaque.** | Only metadata is analysed. Payloads are never read. |
-| **Three of four detectors.** | JA3 fingerprinting is not built. |
+| **JA3 is a lead, not proof.** | The SSLBL list is from 2021 and programs can share a fingerprint. Browsers shuffle their extensions, so their JA3 varies; only exact list matches are reported. |
 
 ## Parsing
 
