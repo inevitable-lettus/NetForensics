@@ -14,8 +14,8 @@ chain-head anchoring, persisted append-only in SQLite and driven by the CLI
 (`seal`, `analyze`, `verify`, `tamper-demo`, `retry-timestamps`). Three of four detectors
 done (DNS exfil, C2 beacon, port scan). JA3 fingerprinting **deliberately deferred** (user
 call, 2026-09-19). The web page (`frontend/`) covers upload, findings, verification and the tamper test (#5). Test suite green
-(**363 passed**). Walkthrough: [`demo-script.md`](demo-script.md). Plan:
-[`plan.md`](plan.md) "Phase 3 — step plan". Remaining: verification in the PDF report (#6), JA3.
+(**387 passed**). Walkthrough: [`demo-script.md`](demo-script.md). Plan:
+[`plan.md`](plan.md) "Phase 3 — step plan". Forensic PDF with verification and custody done (#6, 2026-12-13). Remaining development: JA3 (Garv chose "as specced", 2026-12-13), parser cleanup (single pass, pcapng, IPv6). Tuning and a false-positive eval come after.
 
 ## Done so far
 
@@ -185,6 +185,14 @@ language, no code) → user researches + writes it → user asks for help only i
 | 11 | **Interim JSON case store** | `CaseStore` keeps one JSON file per case until the SQLite append-only store (Phase 3 step 6); no tamper-evidence there yet. | RESOLVED by step 6 (PR #13): SQLite append-only tables + triggers; tamper-evidence itself comes from the custody chain (#10) + anchoring (#12). |
 | 12 | **Stale README status** | README listed the upload API, orchestrator, PDF and frontend as unbuilt and said 60 tests; suite is 92. | RESOLVED (#8): README status, layout and run instructions match `main`. |
 
+- **2026-12-13** — **Issue #6 forensic PDF.** `backend/case_report.py` (shared by API and
+  the new CLI `report` command) verifies read-only and passes `ReportContext` to
+  `backend/report/pdf.py`: verification section, custody table (repeating header, short
+  hashes, full head, latest anchor), honest timestamp wording, admissibility framing.
+  Decision: report generation appends nothing to the chain. pypdf added as a test dep.
+  **Collaboration change (Garv, 2026-12-13):** finish development first, Claude builds
+  directly including core logic; pairing/teaching loop on hold. JA3: build as specced
+  with dpkt.
 - **2026-10-22** — Docs only (Toby). Human approved every recommendation in dev-notes
   section "Open questions" (A-I); recorded as a short decisions log (section 14).
   Shortened `docs/dev-notes.md` from 1035 to about 565 lines, same facts and worked

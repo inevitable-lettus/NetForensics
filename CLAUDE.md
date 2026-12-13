@@ -49,7 +49,15 @@ as historical source material — the docs above are the authoritative, extracte
    reassembly, no ML). Shippable beats ambitious. New detectors plug in without
    touching the evidentiary core.
 
-## Collaboration model (updated 2026-10-20)
+## Collaboration model (updated 2026-12-13)
+
+**Current (human decision, 2026-12-13): finish development first.** Claude builds the
+remaining work directly, core logic included (JA3 detector, parser cleanup), one PR per
+piece with a dev-notes section; the human reviews PRs. The pairing/teaching loop below is
+on hold until the human restarts it. Tuning, the false-positive eval and evidence-string
+wording come after development is done.
+
+### Earlier model (2026-10-20)
 
 Two kinds of code, two ways of working:
 

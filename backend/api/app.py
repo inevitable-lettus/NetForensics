@@ -15,6 +15,7 @@ from typing import Any, TypeVar
 
 from fastapi import APIRouter, FastAPI, File, HTTPException, Response, UploadFile
 
+from backend.case_report import build_stored_case_pdf
 from backend.case_verification import record_verification, tamper_test, verify_stored
 from backend.config import CONFIG, Config
 from backend.db.evidence_store import EvidenceNotFoundError, StoredEvidenceCorruptError
@@ -26,7 +27,6 @@ from backend.evidence.tsa_client import Timestamper
 from backend.ingest.pcap_validation import InvalidCaptureError
 from backend.intake import seal_and_store, stage_and_validate
 from backend.models import CaseRecord, ChainAnchor
-from backend.report.pdf import build_case_pdf
 
 T = TypeVar("T")
 
@@ -101,7 +101,10 @@ def create_app(
 
     @router.get("/cases/{case_id}/report.pdf")
     def get_report(case_id: str) -> Response:
-        pdf = build_case_pdf(_load_or_404(storage.cases, case_id))
+        """Verifies read-only at generation time; nothing is appended to the chain.
+        Under the chain lock so a concurrent verify cannot move the head mid-read."""
+        with chain_lock:
+            pdf = _or_404(lambda: build_stored_case_pdf(storage, case_id, config, verify_token))
         return Response(
             pdf,
             media_type="application/pdf",

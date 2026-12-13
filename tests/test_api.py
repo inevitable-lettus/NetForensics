@@ -263,3 +263,33 @@ def test_tamper_test_with_the_stored_file_gone_is_409(tmp_path: Path):
     case_id = _case(client, tmp_path)
     storage.evidence.path_for(storage.cases.load(case_id).seal.sha256_hash).unlink()
     assert client.post(f"/api/cases/{case_id}/tamper-test").status_code == 409
+
+
+def _pdf_text(content: bytes) -> str:
+    import io
+
+    from pypdf import PdfReader
+    return "\n".join(page.extract_text() for page in PdfReader(io.BytesIO(content)).pages)
+
+
+def test_report_verifies_read_only_and_shows_custody(tmp_path: Path):
+    storage = _storage(tmp_path / "store")
+    client = TestClient(create_app(storage))
+    case_id = _upload(client, "beacon.pcap", _beacon_pcap_bytes(tmp_path)).json()["case_id"]
+    before = storage.custody.entries(case_id)
+    text = _pdf_text(client.get(f"/api/cases/{case_id}/report.pdf").content)
+    assert "INCOMPLETE" in text and "Chain of custody" in text
+    assert storage.custody.entries(case_id) == before  # the report recorded nothing
+
+
+def test_report_after_tampering_says_altered(tmp_path: Path):
+    storage = _storage(tmp_path / "store")
+    client = TestClient(create_app(storage))
+    case_id = _upload(client, "beacon.pcap", _beacon_pcap_bytes(tmp_path)).json()["case_id"]
+    blob = storage.evidence.path_for(storage.cases.load(case_id).seal.sha256_hash)
+    blob.chmod(0o644)
+    data = bytearray(blob.read_bytes())
+    data[40] ^= 0x01
+    blob.write_bytes(bytes(data))
+    text = _pdf_text(client.get(f"/api/cases/{case_id}/report.pdf").content)
+    assert "ALTERED" in text and "FAIL" in text

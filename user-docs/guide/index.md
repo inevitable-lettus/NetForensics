@@ -9,6 +9,7 @@ the repository root. The full option list is generated in the
 | [`seal`](seal.md) | Seal and store a capture as a case; print only the seal. | Timestamp authority, unless `--offline` |
 | [`analyze`](analyze.md) | Same intake as `seal`, and also print every finding. | Same |
 | [`verify`](verify.md) | Re-check a stored case and get INTACT, ALTERED or INCOMPLETE. | Anchors the chain head, unless `--offline` |
+| [`report`](report.md) | Write the forensic PDF: seal, verification, findings, chain of custody. | None (verifies read-only) |
 | [`retry-timestamps`](retry-timestamps.md) | Ask the authority again for every seal that is still `PENDING`. | Yes |
 | [`tamper-demo`](tamper-demo.md) | See tampering caught, on a throwaway copy. | Timestamp authority, unless `--offline` |
 

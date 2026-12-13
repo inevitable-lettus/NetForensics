@@ -27,6 +27,7 @@ repository root. Options that apply to every command go **before** the command n
 | [`tamper-demo`](#tamper-demo) | in a throwaway store: seal a copy, verify, flip one stored byte, verify again |
 | [`retry-timestamps`](#retry-timestamps) | retry every PENDING seal |
 | [`verify`](#verify) | re-check a stored case: INTACT, ALTERED or INCOMPLETE |
+| [`report`](#report) | write a case's forensic PDF (verifies read-only; records nothing) |
 
 ## seal {#seal}
 
@@ -85,6 +86,19 @@ usage: python -m backend.cli verify [-h] case_id
 | Argument | Meaning |
 |---|---|
 | `case_id` | case id printed by seal or analyze |
+
+## report {#report}
+
+Write a case's forensic PDF (verifies read-only; records nothing).
+
+```text
+usage: python -m backend.cli report [-h] [-o OUTPUT] case_id
+```
+
+| Argument | Meaning |
+|---|---|
+| `case_id` | case id printed by seal or analyze |
+| `-o`, `--output` `OUTPUT` | PDF path to write (default: case-<case-id>.pdf) |
 
 ## Exit codes
 
