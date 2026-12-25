@@ -31,7 +31,7 @@ def client(tmp_path: Path) -> TestClient:
 def _beacon_pcap_bytes(tmp_path: Path) -> bytes:
     packets = [
         (1_700_000_000.0 + i * 60, syn_frame("10.0.0.5", "203.0.113.7", 40000 + i, 443))
-        for i in range(12)
+        for i in range(CONFIG.c2_beacon.min_connections)
     ]
     return write_timed_pcap(tmp_path / "beacon.pcap", packets).read_bytes()
 

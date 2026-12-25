@@ -6,32 +6,42 @@ change them: a finding must be reproducible from the capture and the program alo
 different values, edit the file (it is a frozen dataclass) and keep the change with the case
 notes.
 
-Values marked *proposed* are starting points that have not been tuned against real traffic.
+The detector values were set on 2026-12-25 from labelled captures; measured results are in
+`docs/evaluation.md`. Values marked *proposed* are still untuned.
 
 ## DNS exfiltration
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `benign_entropy_baseline` | 2.5 | Where ordinary subdomains sit; quoted in evidence. |
-| `entropy_threshold` | 4.2 | Required. Bits per character. |
-| `subdomain_length_threshold` | 30 (*proposed*) | Characters; corroborates entropy. |
-| `query_rate_threshold` | 50 (*proposed*) | Queries per window to one parent domain; corroborates entropy. |
-| `query_rate_window_secs` | 60 | The window the rate is scaled to. |
+| `benign_entropy_baseline` | 2.8 | Median of ordinary names; quoted in evidence. |
+| `entropy_threshold` | 3.5 | Bits per character for a "coded" name. |
+| `subdomain_length_threshold` | 30 | Characters for a "coded" name. |
+| `coded_names_threshold` | 10 | Different coded names in one window. |
+| `distinct_names_threshold` | 30 | Different names of any kind in one window (needs one long name). |
+| `window_secs` | 60 | Sliding window length. |
 
 ## C2 beaconing
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `min_connections` | 10 (*proposed*) | Fewer connections are too few to judge regularity. |
-| `max_coefficient_of_variation` | 0.1 (*proposed*) | At or below this, timing counts as machine-regular. |
+| `min_connections` | 20 | Connections needed to judge regularity. |
+| `min_gap_secs` | 0.25 | Shorter regular gaps are bursts. |
+| `max_coefficient_of_variation` | 0.15 | At or below this, the gap is steady. |
+| `min_connections_two_gaps` | 100 | Connections needed for the two-gap shape. |
+| `min_two_gap_share` | 0.9 | Share of gaps at one of two lengths. |
+| `tolerance` | 0.1 | "Same" gap or size: within this fraction. |
+| `min_same_size_share` | 0.9 | Same-size share that raises MEDIUM to HIGH. |
+| `max_distinct_ports` | 10 | A pair using more ports is not judged as a beacon. |
 
 ## Port scan
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `distinct_ports_threshold` | 100 (*proposed*) | Distinct destination ports in one window. |
-| `distinct_hosts_threshold` | 10 (*proposed*) | Distinct destination hosts in one window. |
-| `window_secs` | 10 (*proposed*) | Sliding window length. |
+| `distinct_ports_threshold` | 20 | Fruitless connections: different ports on one host. |
+| `distinct_hosts_threshold` | 20 | Fruitless connections: different hosts on one port. |
+| `distinct_targets_threshold` | 50 | Fruitless connections: different host-and-port pairs. |
+| `web_ports` | 80, 443 | Ports where an accepted but unused connection is ignored. |
+| `window_secs` | 60 | Sliding window length. |
 
 ## Allowlists
 
@@ -39,7 +49,7 @@ Values marked *proposed* are starting points that have not been tuned against re
 |---|---|---|
 | `dns_parent_domains` | `cloudfront.net`, `akamaihd.net`, `googleusercontent.com`, `amazonaws.com` | DNS findings for these parents (and their subdomains) are suppressed. |
 | `beacon_dst_ips` | none | Beacon findings to these destinations are suppressed. |
-| `beacon_dst_cidrs` | `224.0.0.0/4`, `255.255.255.255/32` | Multicast and broadcast destinations are skipped by the beacon detector. |
+| `beacon_dst_cidrs` | `224.0.0.0/4`, `255.255.255.255/32`, `ff00::/8` | Multicast and broadcast destinations are skipped by the beacon detector. |
 
 ## Ingest
 

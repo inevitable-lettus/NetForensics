@@ -4,8 +4,9 @@ The *business rules* of NetForensics: how the evidence-integrity layer works and
 what each detector measures, its threshold, and the human-readable evidence it must
 emit. For system structure see [`architecture.md`](architecture.md).
 
-> Thresholds marked **(proposed / to confirm)** are starting values to tune against real
-> pcaps. Values stated in the source proposal (e.g. entropy baselines) are kept as-is.
+> The DNS, beacon and port-scan thresholds live in `backend/config.py`. They were set on
+> 2026-12-25 from labelled captures and scored on others kept aside; measured results are in
+> [`evaluation.md`](evaluation.md).
 
 ## Explainability contract (applies to every finding)
 
@@ -101,62 +102,56 @@ admissibility in a weekend. Closed as handoff risk #3 (2026-10-22); see
 Each is a transparent rule, not a model.
 
 ### 1. DNS exfiltration / tunneling
-- **Method:** Shannon entropy of DNS subdomains + subdomain length + query rate to a
-  single parent domain.
-- **Signal:** Encoded/exfiltrated data has high randomness → high entropy; tunneling
-  shows long subdomains and a high query rate to one parent.
-- **Threshold / baseline:** Benign domains sit near **entropy ~2.5**; encoded data
-  reaches **~4.2+**. Length and query-rate thresholds **(proposed / to confirm)**.
-- **Severity:** `HIGH` only when length **and** rate both corroborate entropy;
-  `MEDIUM` when just one does — **decided 2026-09-21**.
-- **Evidence string (example):** *"DNS parent domain `<parent>`, longest subdomain `<x>`:
-  Shannon entropy 4.40 bits/char (cutoff: at least 4.2 bits/char, met; benign baseline
-  about 2.5); subdomain length 40 chars (cutoff: at least 30 chars, met); query rate 312.0 queries
-  per 60 s (cutoff: at least 50 queries per 60 s, met; scaled to a 60 s window from …).
-  Meaning: …"*
+- **Method:** per (source IP, parent domain), count *different names* in the busiest 60 s
+  (`window_secs`). A name is **coded** when its subdomain is at least 30 bytes long
+  (`subdomain_length_threshold`) **and** has Shannon entropy at least 3.5 bits/char
+  (`entropy_threshold`).
+- **Signal:** a tunnel has to ask for a new name for each piece of data. One odd name proves
+  little (content networks have them); many different ones do.
+- **Fires when:** at least 10 coded names (`coded_names_threshold`), **or** at least 30
+  different names of any kind (`distinct_names_threshold`) with a longest subdomain of at
+  least 30 bytes.
+- **Why 3.5:** hex has 16 symbols, so its entropy cannot exceed `log2(16)` = 4.0. The earlier
+  4.2 cutoff could never catch a hex tunnel such as dnscat2. Ordinary names have a median of
+  2.8 (`benign_entropy_baseline`, quoted in evidence, not used to decide).
+- **Severity:** `HIGH` when both signals fire, otherwise `MEDIUM`.
+- **Misses:** a tunnel that stays under both counts in every 60 s (slow drip).
+- **Evidence:** lists coded names, names of any kind and the longest subdomain, each with its
+  cutoff and met / not met.
 
 ### 2. C2 beaconing
-- **Method:** Group connections by `(src_ip, dst_ip)` — destination port ignored, so a
-  beacon that rotates ports is still caught. Within a group, compute inter-arrival
-  times (gaps between consecutive connections, chronologically sorted), then the
-  **coefficient of variation**: `sample_stdev(IATs) / mean(IATs)`. Sample (not
-  population) stdev, since we're estimating regularity from a limited observation
-  window, not the host's full lifetime behavior.
-- **Signal:** Malware beacons at near-fixed intervals (CV near 0); humans do not
-  produce robotically regular check-ins (CV typically well above 1).
-- **Threshold / baseline:** Fires when `connection_count >= min_connections` (10,
-  **proposed**) **and** `CV <= max_coefficient_of_variation` (0.1, **proposed**) — both
-  in `Config.c2_beacon`. Below `min_connections`, regularity isn't statistically
-  meaningful yet, so the group is skipped before any CV math runs.
-- **Edge cases (decided):** A group with a zero-mean IAT (all connections landed at the
-  identical timestamp — a pcap timestamp-resolution artifact, not a real signal) is
-  treated as **not computable** and skipped, not flagged. `dst_ip` allowlist
-  (`Allowlists.beacon_dst_ips`) and destination ranges (`Allowlists.beacon_dst_cidrs`,
-  default multicast `224.0.0.0/4` and broadcast, issue #17) are checked before any stats
-  work, for known-legitimate heartbeats and discovery traffic.
-- **Severity:** Always `MEDIUM` — **decided 2026-09-21**. Unlike DNS-exfil (entropy +
-  length/rate corroboration → HIGH), this detector has one signal (CV), so there is no
-  second axis to corroborate against without inventing an unconfigured cutoff. Revisit
-  only if a genuine second signal appears; it would need its own named config field,
-  not a hardcoded fraction.
-- **Known limitation:** Adaptive C2 (e.g. operator-tunable jitter) can push CV above
-  the threshold deliberately to evade this exact check — this catches the common case
-  honestly, not adaptive adversaries. The evidence string states exact numbers so a
-  human analyst can still judge borderline cases.
-- **Evidence string (example):** *"Host `<src>` to `<dst>`: connections 45 (cutoff: at least
-  10, met); coefficient of variation of the gaps 0.033 (cutoff: at most 0.1, met; mean gap
-  60.0 s, spread ±2.0 s). Meaning: …"*
+- **Method:** group connections by `(src_ip, dst_ip)`, destination port ignored; take the gaps
+  between start times.
+- **Left out first:** allowlisted destinations (`beacon_dst_ips`, `beacon_dst_cidrs`);
+  connections from a public address to a non-public one (outside bots knocking on the host,
+  97% of the old false alarms); pairs with more than 10 refused or ignored destination ports
+  (`max_distinct_ports`, left to the port-scan detector).
+- **Fires when** there are at least 20 connections (`min_connections`) and either:
+  - **one steady gap:** `CV = sample stdev / mean` of the gaps at most 0.15, and the mean gap
+    at least 0.25 s (`min_gap_secs`; shorter is a burst); or
+  - **two repeating gaps:** at least 100 connections (`min_connections_two_gaps`), at least
+    90% of gaps at one of two lengths (`min_two_gap_share`, within 10%, `tolerance`), and both
+    lengths at least 0.25 s. A real botnet alternated 0.5 s and 2 s.
+- **Severity:** `HIGH` when at least 90% of connections are within 10% of the median size
+  (`min_same_size_share`), otherwise `MEDIUM`.
+- **Limits:** legitimate software polling a server on a timer fires too. Uniform jitter of
+  ±j gives CV = j/√3, so beyond about ±25% a steady beacon is missed. Zero-mean gaps are
+  skipped. Hosts with their own public address are not filtered by the inbound rule.
 
 ### 3. Port scan / reconnaissance
-- **Method:** Fan-out analysis — one source touching many ports/hosts within a time
-  window.
-- **Signal:** A single source contacting a large spread of destinations/ports fast is a
-  directly countable recon signal.
-- **Threshold / baseline:** Distinct ports/hosts contacted by one source in a window
-  exceeds a cutoff **(proposed / to confirm)**.
-- **Evidence string (example):** *"Source `<src>`, busiest 10 s window: distinct destination
-  ports 850 (cutoff: at least 100, met); distinct destination hosts 12 (cutoff: at least 10,
-  met). Meaning: …"*
+- **Method:** per source, count only **fruitless** connections: refused or ignored (no
+  SYN-ACK, no data back), or accepted and then left without a reply. The second kind does not
+  count on `web_ports` (80, 443), where browsers open spare connections they never use.
+  Multicast destinations are left out.
+- **Fires when**, within 60 s (`window_secs`): at least 20 different ports on one host
+  (`distinct_ports_threshold`), at least 20 different hosts on one port
+  (`distinct_hosts_threshold`), or at least 50 different host-and-port pairs in total
+  (`distinct_targets_threshold`).
+- **Severity:** `HIGH` if the first two are both met, otherwise `MEDIUM`.
+- **Why fruitless only:** a web page can reach 100 servers in seconds, but they accept and
+  reply.
+- **Limits:** a capture holding only one direction of traffic makes every connection look
+  unanswered; a sweep of port 80 or 443 where nearly every target accepts is missed.
 
 ### 4. JA3 fingerprinting
 - **Method:** Compute the **JA3** fingerprint of the TLS handshake; match against the
@@ -185,9 +180,12 @@ Each is a transparent rule, not a model.
 
 | Source of FP | Why | Mitigation |
 |---|---|---|
-| CDNs / cloud domains | Legitimately high-entropy hostnames | Allowlist of known-good parent domains |
-| Heartbeats / keep-alives | Legitimately regular timing | Allowlist + tunable regularity threshold |
-| Any borderline finding | — | Every alert shows its evidence so a human analyst can dismiss it. **The human stays in the loop.** |
+| CDNs / cloud domains | Long random hostnames | Counted across different names, plus an allowlist of parent domains |
+| Software polling on a timer | Legitimately regular timing | Allowlist; a human checks who owns the destination. It still fires |
+| Outside bots knocking on the host | Perfectly timed password guessing | Inbound connections (public to private) are ignored by the beacon detector |
+| Browsing many servers | Wide fan-out | Only fruitless connections are counted |
+| One-direction capture | Every connection looks unanswered | None built; check the capture holds both directions |
+| Any borderline finding | - | Every alert shows its evidence so a human analyst can dismiss it. **The human stays in the loop.** |
 
 Thresholds are tunable, not hard-coded magic — tune against real captures.
 

@@ -44,6 +44,12 @@ class Packet:
         """TCP SYN without ACK: the first packet of a handshake."""
         return bool(self.tcp_flags & dpkt.tcp.TH_SYN) and not self.tcp_flags & dpkt.tcp.TH_ACK
 
+    @property
+    def accepts_connection(self) -> bool:
+        """TCP SYN with ACK: the contacted port is open and took the connection."""
+        both = dpkt.tcp.TH_SYN | dpkt.tcp.TH_ACK
+        return self.tcp_flags & both == both
+
 
 def _ip_layer(link_type: int, buf: bytes) -> object | None:
     """The IPv4/IPv6 layer of one frame for the capture's link type, or None."""

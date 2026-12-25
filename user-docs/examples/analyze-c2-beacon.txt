@@ -8,7 +8,7 @@ Timestamp  PENDING (retry later: python -m backend.cli retry-timestamps)
 Flows      20
 Findings   1
 
-[MEDIUM] c2_beacon: 10.0.0.5 -> 198.51.100.7
+[HIGH] c2_beacon: 10.0.0.5 -> 198.51.100.7
   Why       Connection timing is far more regular than human-driven traffic — consistent with an automated check-in/beacon.
-  Evidence  Host 10.0.0.5 to 198.51.100.7: connections 20 (cutoff: at least 10, met); coefficient of variation of the gaps 0.012 (cutoff: at most 0.1, met; mean gap 60.1 s, spread ±0.7 s). Meaning: the connections arrive at machine-regular intervals, as an automated check-in (C2 beacon) does; people browsing are irregular.
+  Evidence  Host 10.0.0.5 to 198.51.100.7: connections 20 (cutoff: at least 20, met); coefficient of variation of the gaps 0.012 (cutoff: at most 0.15, met; mean gap 60.1 s, spread ±0.7 s); connections of the same size 100.0 % (cutoff: at least 90 %, met; raises the severity to HIGH when met). Meaning: the connections go out at machine-regular intervals, as an automated check-in (C2 beacon) does; people browsing are irregular. Legitimate software that polls a server looks the same, so check who owns the destination.
 [exit code 0]

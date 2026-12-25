@@ -72,7 +72,7 @@ a list of findings, viewable as JSON and as a PDF.
 
 **Key ideas.** Data flows one way: parsing never touches storage, detectors never touch
 HTTP, the PDF never re-parses. And no machine learning: each detector is a fixed rule with
-a number you can check by hand ("4.4 where normal is 2.5" can be defended; "the model
+a number you can check by hand ("120 different names where the cutoff is 10" can be defended; "the model
 flagged it" cannot). Every evidence sentence has one shape (`backend/detectors/evidence.py`):
 what was flagged; each measurement with its value, cutoff and "met"/"not met" (the
 detector's own decision; a value is never rounded onto its cutoff, so 49.587 shows "49.6");
@@ -112,6 +112,9 @@ makes only S the source.
 - A UDP conversation reusing the same endpoints stays one flow forever (no idle timeout).
 - If a capture starts mid-conversation, the first packet may be a reply and the initiator
   is guessed wrong.
+- **Answered or not.** A flow is `answered` when the contacted side sent a TCP SYN-ACK or any
+  data. The port-scan detector counts only the others.
+- If the capture holds only one direction of traffic, every flow looks unanswered.
 - `inter_arrival_times` is left empty; the C2 detector computes gaps itself.
 - pcapng with several interfaces: only the first interface's link type is used (dpkt).
 
@@ -121,38 +124,31 @@ makes only S the source.
 
 **What it does.** Flags a host that seems to smuggle data out inside DNS lookups.
 
-**The idea.** Firewalls usually allow DNS, so malware encodes data into the name it looks
-up (`onswg4tf.evil.example`) and the attacker's DNS server reads it back. Encoded data looks
-random, long and frequent. In `a8f3k.evil.example` the *parent domain* is the last two
-labels and the *subdomain* is the rest.
+**The idea.** Firewalls usually allow DNS, so malware encodes data into the name it looks up
+(`onswg4tf.evil.example`) and the attacker's DNS server reads it back. Each piece of data
+needs a new name, so a tunnel asks for many different long, random names. The *parent domain*
+is the registered part (`evil.example`, or `example.co.uk`); the *subdomain* is the rest.
 
 **Steps** (`parse/dns_parser.py`, `detectors/dns_exfil.py`).
-1. Collect DNS questions to UDP port 53; group by (source IP, parent domain). Per group:
-   highest subdomain entropy, longest subdomain, query count.
+1. Collect DNS questions to UDP port 53; group by (source IP, parent domain).
 2. Skip allowlisted parents (`cloudfront.net`, `akamaihd.net`, `googleusercontent.com`,
    `amazonaws.com`), matched on a dot, so `evilcloudfront.net` is not skipped.
-3. **Entropy is required:** under 4.2, no finding.
-4. Supporting signals: longest subdomain at least 30 characters; at least 50 queries per
-   60 s. `HIGH` if both, `MEDIUM` if one. Length alone never fires.
+3. A name is **coded** when its subdomain is at least 30 bytes and 3.5 bits/char random.
+4. In the busiest 60 s, count different coded names, and different names of any kind.
+5. Fire at 10 coded names, or at 30 names of any kind with one at least 30 long. `HIGH` if
+   both, `MEDIUM` if one.
 
 **Key idea: Shannon entropy** (`parse/entropy.py`). Bits per character of unpredictability:
-for each distinct character take its share `p` of the string and add `-p × log2(p)`. One
-repeated letter scores 0; all-different characters score `log2(length)`, the maximum.
+for each distinct character take its share `p` and add `-p × log2(p)`. One repeated letter
+scores 0. `google` scores **1.918**.
 
-**Example 1: `google`** (g×2, o×2, l×1, e×1): 0.5283 + 0.5283 + 0.4308 + 0.4308 = **1.918**.
-Also `www` = 0.0, `aaaaaaaa` = 0.0, `abcdefgh` = 3.0 = `log2(8)`.
+**Why 3.5.** Hex uses 16 symbols, so it can never pass `log2(16)` = **4.0** (the string
+`0123456789abcdef` scores exactly that). The old cutoff of 4.2 could not catch dnscat2.
 
-**Example 2: an encoded blob.** The made-up text `ssn=123-45-6789;card=4111` in base32,
-lowercased, is the 40-character subdomain `onzw4pjrgizs2nbvfu3doobzhnrwc4tehu2dcmjr`:
-23 distinct characters, entropy **4.396** (maximum for 40 is `log2(40)` = 5.32), above 4.2 and
-far above the ~2.5 benign level.
-
-**Example 3: the rate.** Rate = `count ÷ seconds spanned × 60` (a zero span uses the raw
-count). The blob in 200 queries over 30 s: entropy 4.396 passes, length 40 ≥ 30 hits, rate
-200 ÷ 30 × 60 = 400 ≥ 50 hits, so `HIGH`: "…: Shannon entropy 4.40 bits/char (cutoff: at
-least 4.2 bits/char, met; benign baseline about 2.5); subdomain length 40 chars (cutoff: at
-least 30 chars, met); query rate 400.0 queries per 60 s (cutoff: at least 50 queries per
-60 s, met; scaled to a 60 s window from 200 queries in total). Meaning: …"
+**Example: a real dnscat2 capture** (`dns-dnscat2.pcap`). Its longest name,
+`147901b8d3df9cc46c59d600078b3316ce`, is 34 characters and scores **3.682**. The capture has
+12 different coded names in 60 s: at least 10, so it fires. Names of any kind are 12, under
+30, so `MEDIUM`. The synthetic tunnel has 120 of each, so `HIGH`.
 
 **Names with non-text bytes (fixes for #16 and #32).** A DNS label can hold any byte, but the
 `dpkt` library only accepts valid UTF-8 text and used to crash the whole run on a bad byte.
@@ -162,23 +158,19 @@ wire (Python's `surrogateescape` can hand the exact bytes back). `_build_dns_flo
 evidence text the label is still printed with escapes (`0xE4` shown as `\xe4`), so it stays
 readable. Plain ASCII text measures exactly as before, since one character is one byte.
 *Example:* 32 different bytes `80 81 ... 9F` have raw entropy `log2(32)` = **5.0** and length
-**32**, above the 4.2 cutoff and the 30 minimum. Written as escapes they were 128 characters
+**32**, above the 3.5 cutoff and the 30 minimum. Written as escapes they were 128 characters
 with entropy about 3.1 (the `\`, `x` and hex digits repeat), so the tunnel was missed.
-On `dns-iodine.pcap` the detector now sees entropy 5.74 over a 59-byte subdomain (it was 3.43
-on the escaped text) and still reports `HIGH`.
-*Limits:* the cutoffs (4.2, 30) are unchanged and were tuned on text. Bytes can score up to 8
-bits, so a binary label reaches 4.2 more easily than a text one; tuning is Phase 4 work.
-The evidence sentence still says "bits/char" and "chars"; for non-text labels read them as
+*Limits:* the cutoffs were set on text names. Bytes can score up to 8 bits, so a binary label
+reaches 3.5 more easily. The evidence says "bits/char" and "chars"; for non-text labels read
 bits per byte and bytes. Compressed names (rare in questions) end the hand-read early.
 
 **Limits.**
-- Short names never reach 4.2: entropy tops out at `log2(length)`, and `log2(19)` = 4.25, so
-  a subdomain needs 19+ characters. Our 20-character `nbswy3dpeb3w64tmmqqq` scores 3.684 and
-  is missed.
-- Entropy covers the whole subdomain, dots included. The parent is the last two labels, so
-  `foo.co.uk` reads as `co.uk` (no public-suffix list).
-- UDP port 53 only; a tunnel with few, short queries stays under every limit.
-- A CDN not on the allowlist can false-alarm; a human reviews every finding.
+- A tunnel under both counts in every minute (slow drip) is missed. `dns-iodine.pcap` is an
+  example: 6 coded and 12 different names, so no finding.
+- Names under 30 characters are never "coded".
+- A rare suffix (`github.io`) is not recognised, so it is treated as the parent domain.
+- UDP port 53 only.
+- A content network not on the allowlist can false-alarm; a human reviews every finding.
 
 ---
 
@@ -187,94 +179,73 @@ bits per byte and bytes. Compressed names (rare in questions) end the hand-read 
 **What it does.** Flags a machine that contacts another at suspiciously even intervals,
 as malware does when it "phones home" to a command-and-control (C2) server.
 
-**The idea.** Software on a timer connects every N seconds; people act in bursts and pauses.
-So measure how regular the gaps are.
-
-**Key ideas.** *Inter-arrival time (IAT)*: the gap between one connection and the next (N
-connections give N-1 gaps). *Standard deviation*: the typical distance of a gap from the
-mean (sample version: squared distances summed, divided by count - 1, square-rooted).
-*Coefficient of variation (CV)*: standard deviation ÷ mean, so a 60 s beacon wobbling 2 s
-and a 10-minute beacon wobbling 20 s both score about 0.03. Near 0 is robotic.
+**Key ideas.** *Gap*: time between one connection and the next. *Coefficient of variation
+(CV)*: the gaps' sample standard deviation divided by their mean. Near 0 is robotic.
 
 **Steps** (`detectors/c2_beacon.py`).
-1. Group flows by (source IP, destination IP); the destination port is ignored so a
-   beacon that changes ports is still caught.
-2. Skip allowlisted destinations: exact IPs and address ranges (multicast and broadcast by
-   default, see Limits).
-3. Need at least 10 connections, else stop.
-4. Sort the start times and take the gaps.
-5. Compute CV; if the mean is 0 or there are fewer than 2 gaps it is not computable and
-   the group is skipped, not flagged.
-6. CV of 0.1 or less is a finding, always `MEDIUM`.
+1. Group flows by (source IP, destination IP), ignoring the port.
+2. Skip allowlisted destinations, connections from the internet to a private address
+   (outside bots knocking on the host caused 97% of the old false alarms), and pairs using
+   more than 10 refused or ignored ports (a scan's shape).
+3. Need 20 connections.
+4. **Steady:** CV at most 0.15 and mean gap at least 0.25 s (faster is a burst).
+5. **Or two repeating gaps:** 100 connections and at least 90% of gaps at one of two
+   lengths (within 10%), each at least 0.25 s.
+6. `HIGH` if at least 90% of connections are the same size (within 10% of the median),
+   otherwise `MEDIUM`.
 
-**Example: a beacon.** Gaps `60, 61, 59, 60, 62, 58, 60, 61, 59`: mean 540 ÷ 9 = **60**;
-squared distances 0, 1, 1, 0, 4, 4, 0, 1, 1 sum to 12; variance 12 ÷ 8 = 1.5; standard
-deviation √1.5 = **1.2247**; CV = 1.2247 ÷ 60 = **0.0204**, under 0.1, so it fires.
+**Example: a beacon.** 20 connections; the 19 gaps are `60,61,59,60,62,58,60,61,59` twice,
+then `60`. Mean 60, squared distances sum to 24, variance 24 ÷ 18 = 1.333, standard deviation
+1.155, CV = **0.019**: fires. A human's 19 gaps (`3,45,2,120,8,300,15,1,60` twice, then `30`)
+average 59.9 but have CV **1.541**.
 
-**Example: a human.** Gaps `3, 45, 2, 120, 8, 300, 15, 1, 60`: mean 61.56 (close to the
-beacon's 60), standard deviation 97.61, CV = **1.586**. Same average, different shape; no
-finding.
+**Example: two gaps.** 99 gaps alternating 0.5 s and 2 s give CV 0.607, too high for the
+steady test, but 100% of them sit at those two lengths: fires.
 
-The finding reads: "Host A to B: connections 10 (cutoff: at least 10, met); coefficient of
-variation of the gaps 0.020 (cutoff: at most 0.1, met; mean gap 60.0 s, spread ±1.2 s).
-Meaning: …"
+**Jitter.** A beacon with random delay spread evenly over ±j has CV = j ÷ √3. ±25% gives
+0.144 (fires); ±30% gives 0.173 (missed).
 
 **Limits.**
-- Malware that adds random jitter to its timer can push CV above 0.1 on purpose.
-- One signal, nothing to corroborate it, so severity is always `MEDIUM`.
-- Legitimate automation (update checks, monitoring, NTP) is regular too; the allowlist is
-  the tool for that.
-- **Multicast is skipped on purpose (issue #17).** Devices announce themselves on a timer
-  to shared addresses: SSDP sends to `239.255.255.250` every 120 s (CV 0.000), which once
-  looked like a beacon (`ctu-185-1`). Destinations inside `Allowlists.beacon_dst_cidrs`
-  are skipped, default `224.0.0.0/4` (all multicast; CIDR = an address block) and
-  `255.255.255.255/32` (broadcast). 22 connections 120 s apart to `239.255.255.250`: no
-  finding; the same timing to `203.0.113.9`: a finding. Skips are logged at INFO. Blind
-  spot: C2 hidden in multicast would be missed. A configured list replaces the default.
-- A scan with evenly spaced probes also has CV near 0 and trips this detector.
-- Slow beacons in a short capture never reach 10 connections.
+- Legitimate software polling a server on a timer fires too. Check who owns the destination.
+- Jitter beyond about ±25% evades a steady beacon.
+- A host with its own public address is not covered by the inbound rule.
+- A beacon trying more than 10 refused or ignored ports on one host is read as a scan.
+- **Multicast is skipped on purpose (issue #17).** SSDP announces to `239.255.255.250` on a
+  timer. `beacon_dst_cidrs` skips `224.0.0.0/4`, `255.255.255.255/32` and `ff00::/8`
+  (CIDR = an address block). C2 hidden there would be missed.
+- Slow beacons in a short capture never reach 20 connections.
 
 ---
 
 ## 5. Port-scan detector
 
-**What it does.** Flags one machine that touches an unusually large number of ports or
-hosts in a short time, as a scanner hunting for open doors does.
+**What it does.** Flags one machine that tries many ports on one host, or one port on many
+hosts, in a short time, without holding a conversation.
 
-**The idea.** Normal use touches few destinations. A *vertical* scan knocks on hundreds of
-ports on one target; a *horizontal* scan hits one port on many machines. Count distinct
-destinations in a sliding time window.
+**The idea.** Browsing can reach 100 servers in seconds, but they accept and reply. A scanner
+hits closed doors, or opens one and says nothing. So count only **fruitless** connections:
+refused or ignored (no SYN-ACK, no data), or accepted and left unused. The second kind does
+not count on ports 80 and 443, because browsers open spare web connections they never use.
 
-**Steps** (`detectors/port_scan.py`).
-1. Group flows by source IP and sort by start time.
-2. Slide a 10-second window: add each new flow, then drop flows from the left that are
-   more than 10 s older than it. Counters track distinct destination ports and hosts.
-3. Remember the highest port count and highest host count at any moment (tracked
-   separately, since they can peak at different times).
-4. Fire if ports ≥ 100 **or** hosts ≥ 10; `HIGH` if both, `MEDIUM` if one.
+**Steps** (`detectors/port_scan.py`, `detectors/windows.py`).
+1. Keep fruitless flows, leaving out multicast; group by source IP.
+2. For each target host, find the most different ports in any 60 s window.
+3. For each port, find the most different hosts in any 60 s window.
+4. Count different host-and-port pairs in any 60 s window, for scans spread over both.
+5. Fire at 20 ports on one host, 20 hosts on one port, or 50 pairs. `HIGH` if the first two
+   are both met, otherwise `MEDIUM`.
 
-**Example: the window moving.**
-
-| Time (s) | Port | Host |
-|---|---|---|
-| 0 | 22 | A |
-| 2 | 80 | A |
-| 4 | 443 | B |
-| 11 | 8080 | A |
-
-At t=4 the window holds 3 flows: ports 22, 80, 443 = 3, hosts A, B = 2. At t=11 the t=0
-flow is 11 s old and dropped; t=2 is 9 s old and stays. Now ports 80, 443, 8080 = 3, hosts
-A, B = 2. Peak 3 ports and 2 hosts, far under 100 and 10: no finding. A scanner touching
-850 ports in 8 seconds would reach 850 and fire `MEDIUM`, or `HIGH` if it also hit 10+
-hosts. Its sentence shows which side fired: "distinct destination ports 850 (cutoff: at least
-100, met); distinct destination hosts 1 (cutoff: at least 10, not met)".
+**Example: the window.** Refused attempts on host A: port 22 at 0 s, 80 at 20 s, 8080 at
+70 s. At 70 s the first is over 60 s old and drops out, so the peak is **2** ports. The
+synthetic scan tries 200 ports on `10.0.0.9` and 1 host per port: 200 is at least 20, 1 is
+not, so `MEDIUM`.
 
 **Limits.**
-- 100 ports and 10 hosts are proposed values, not tuned on real traffic.
-- A slow scan (one port a minute) never fills a 10 s window.
-- A busy legitimate machine (load balancer, crawler) can false-alarm.
+- A capture holding only one direction of traffic makes every connection look unanswered.
+- A sweep of port 80 or 443 where nearly every target accepts is missed.
+- A slow scan stays under 20 in any 60 s.
+- A host retrying many dead servers on one port can false-alarm.
 - Scans spread across many source addresses look like many small sources.
-- It counts attempts seen in the capture, not whether the scan succeeded.
 
 ---
 
@@ -323,21 +294,24 @@ the trusted timestamp (proving *when*) comes later, and until then the status is
 
 ## 7. Current thresholds and what they mean
 
-All live in `backend/config.py`, the single place numbers live. "Proposed" means a starting
-guess to tune on real captures; only the entropy values came from the original proposal.
+All live in `backend/config.py`, the single place numbers live. "Proposed" means still untuned.
+The detector values were set on 2026-12-25 from labelled captures ([evaluation.md](evaluation.md)).
 
 | Setting | Value | What it means |
 |---|---|---|
-| `benign_entropy_baseline` | 2.5 | Typical entropy of normal subdomains; shown in evidence, not used to decide. |
-| `entropy_threshold` | 4.2 | DNS entropy required before a finding; needs 19+ characters to be reachable. |
-| `subdomain_length_threshold` | 30 (proposed) | Longest subdomain of at least 30 characters is a supporting signal. |
-| `query_rate_threshold` / `query_rate_window_secs` | 50 (proposed) / 60 | At least 50 queries per window to one parent domain is a supporting signal. |
-| `min_connections` | 10 (proposed) | Connections a host pair needs before beaconing is judged. |
-| `max_coefficient_of_variation` | 0.1 (proposed) | CV at or below this counts as robotic. |
-| `distinct_ports_threshold` / `distinct_hosts_threshold` / `window_secs` | 100 / 10 / 10 (proposed) | Port-scan: distinct ports or hosts within the window. |
-| `dns_parent_domains` allowlist | `cloudfront.net`, `akamaihd.net`, `googleusercontent.com`, `amazonaws.com` | Skipped by the DNS detector; they legitimately look random. |
+| `benign_entropy_baseline` | 2.8 | Median of ordinary names; shown in evidence, not used to decide. |
+| `entropy_threshold` / `subdomain_length_threshold` | 3.5 / 30 | A name this random and long is "coded". |
+| `coded_names_threshold` / `distinct_names_threshold` / `window_secs` | 10 / 30 / 60 | DNS: coded names, or names of any kind with a long one, per window. |
+| `min_connections` / `min_gap_secs` | 20 / 0.25 | Beacon: connections needed; shorter gaps are bursts. |
+| `max_coefficient_of_variation` | 0.15 | CV at or below this counts as steady. |
+| `min_connections_two_gaps` / `min_two_gap_share` / `tolerance` | 100 / 0.9 / 0.1 | Beacon repeating two gaps; "same" gap or size means within 10%. |
+| `min_same_size_share` | 0.9 | Same-size share that raises a beacon to HIGH. |
+| `max_distinct_ports` | 10 | More ports than this on one host is not judged as a beacon. |
+| `distinct_ports_threshold` / `distinct_hosts_threshold` / `distinct_targets_threshold` / `window_secs` | 20 / 20 / 50 / 60 | Port scan, fruitless connections only: ports on one host, hosts on one port, or host-and-port pairs. |
+| `web_ports` | 80, 443 | Port scan: accepted but unused connections are ignored here. |
+| `dns_parent_domains` allowlist | `cloudfront.net`, `akamaihd.net`, `googleusercontent.com`, `amazonaws.com` | Skipped by the DNS detector. |
 | `beacon_dst_ips` allowlist | empty | Destination IPs skipped by the beacon detector. |
-| `beacon_dst_cidrs` allowlist | `224.0.0.0/4`, `255.255.255.255/32` | Address ranges (CIDR) skipped by the beacon detector: multicast and broadcast discovery traffic. |
+| `beacon_dst_cidrs` allowlist | `224.0.0.0/4`, `255.255.255.255/32`, `ff00::/8` | Multicast and broadcast, skipped by the beacon detector. |
 | `max_upload_bytes` | 512 MiB (proposed) | Larger uploads are rejected. |
 | `upload_chunk_bytes` / `hash_chunk_bytes` | 1 MiB | Streaming size; keeps memory flat. |
 | `hash_algorithm` | blake3 | Primary seal hash. |
@@ -501,19 +475,17 @@ instead of the text. 0 = success, 1 = error (one `error:` line), 2 = seals still
 after `retry-timestamps` (or a mistyped command). `verify` uses 0 = INTACT, 1 = ALTERED,
 2 = INCOMPLETE (section 16). `--help` prints this table.
 
-**Example.** `analyze` on the 12-packet test capture (one connection every 60 s):
+**Example.** `analyze` on `synthetic-c2-beacon.pcap` (20 connections, about 60 s apart):
 
 ```
-File       beacon.pcap (864 bytes)
-SHA-256    e21071f3b192d0eee832c401d44ad446ef7e47e2c62748f7ed53c4a1d5c7f76f
+File       synthetic-c2-beacon.pcap (1424 bytes)
 Timestamp  PENDING (retry later: python -m backend.cli retry-timestamps)
-Flows      12
-[MEDIUM] c2_beacon: 10.0.0.5 -> 203.0.113.7
+Flows      20
+[HIGH] c2_beacon: 10.0.0.5 -> 198.51.100.7
 ```
 
-12 packets with different source ports make 12 flows; the gaps are all 60 s, so their
-spread is 0 and the coefficient of variation is 0 ÷ 60 = 0.000, under the 0.1 cutoff
-(section 4). Exit code 0.
+The gaps' CV is 0.012, under the 0.15 cutoff, and all connections are the same size, so
+`HIGH` (section 4). Exit code 0.
 
 **Limits.** Same 512 MiB limit as uploads. Run as a program the CLI asks FreeTSA for a
 timestamp; `--offline` (before the command) never does, and seals stay PENDING. Plain text
@@ -583,6 +555,8 @@ the evidence states the list's age, and the evidence layer records its hash and 
 ---
 
 ## 14. Decisions log
+
+_History. Detector cutoffs named below are from that date; current ones are in section 7._
 
 The human approved every recommendation in the former "Open questions" section on
 2026-10-22. Recorded here as a log; background lives in the linked PRs and sections.

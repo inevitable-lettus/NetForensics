@@ -36,10 +36,10 @@ Every finding has the same three parts: **what** was flagged, **why** it matters
 language, and the **evidence sentence** with measured values and cutoffs. Use these
 questions:
 
-- Is the value close to its cutoff? A beacon with a coefficient of variation of 0.099 against
-  a cutoff of 0.1 deserves more doubt than one at 0.012.
-- Is the traffic legitimate? Content-delivery networks produce high-entropy host names and
-  software updaters beacon on a timer. [Known limitations](../help/known-limitations.md)
+- Is the value close to its cutoff? A beacon with a coefficient of variation of 0.149 against
+  a cutoff of 0.15 deserves more doubt than one at 0.012.
+- Is the traffic legitimate? Content-delivery networks produce random-looking host names and
+  software updaters call home on a timer. [Known limitations](../help/known-limitations.md)
   lists the common false positives.
 - Does a second detector agree? A port scan and a beacon from the same host tell a
   different story from either alone.

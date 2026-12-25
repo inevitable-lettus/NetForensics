@@ -1,19 +1,22 @@
-"""Port-scan / reconnaissance detector — flags a source whose connections fan
-out across an implausible number of distinct ports or hosts within a short
-time window (docs/logic.md §3).
+"""Port-scan / reconnaissance detector — flags a source that tries many ports on one
+host, or one port on many hosts, within a short window without holding a conversation
+(docs/logic.md §3).
 
-Signal: fan-out count (distinct dst_port / distinct dst_ip) inside a sliding
-window. Thresholds come from `Config.port_scan` — never hard-coded here.
+Counting only fruitless connections is what separates a scan from browsing: one web
+page can reach 100 hosts on port 443 in seconds, but those servers accept and reply.
+Thresholds come from `Config.port_scan` — never hard-coded here.
 """
 
 from __future__ import annotations
 
-from collections import Counter
-from collections.abc import Sequence
+import ipaddress
+from collections.abc import Callable, Hashable, Sequence
+from dataclasses import dataclass
 
 from backend.config import PortScanConfig
 from backend.detectors.base import Detector
 from backend.detectors.evidence import Cutoff, Measurement, evidence_sentence
+from backend.detectors.windows import peak_distinct
 from backend.models import Finding, Flow, Severity
 
 
@@ -26,37 +29,35 @@ def _group_by_src(flows: Sequence[Flow]) -> dict[str, list[Flow]]:
     return groups
 
 
-def _max_fanout_in_window(flows: list[Flow], window_secs: int) -> tuple[int, int]:
-    """Peak distinct dst_port / dst_ip count seen in any window_secs-wide
-    sliding window over this source's flows. Two-pointer scan, O(n): each
-    flow enters the window once (right pointer) and leaves at most once
-    (left pointer), so total work is linear in the number of flows.
+def _is_fruitless(flow: Flow, web_ports: Sequence[int]) -> bool:
+    """The attempt was refused or ignored, or was accepted and then nothing was said (a
+    probe that only wanted to know whether the port is open). Multicast never counts:
+    nobody is expected to answer it."""
+    if ipaddress.ip_address(flow.dst_ip).is_multicast:
+        return False
+    if not flow.features.answered:
+        return True
+    return not flow.features.replied_with_data and flow.dst_port not in web_ports
 
-    Returns two independent maxima — port fan-out and host fan-out can peak
-    at different moments in the trace (vertical vs. horizontal scan shapes),
-    so tracking the max of a combined state would miss a pure case of either.
-    """
-    ordered = sorted(flows, key=lambda f: f.start_time)
-    port_counts: Counter[int] = Counter()
-    host_counts: Counter[str] = Counter()
-    max_ports = 0
-    max_hosts = 0
-    left = 0
-    for flow in ordered:
-        port_counts[flow.dst_port] += 1
-        host_counts[flow.dst_ip] += 1
-        while (flow.start_time - ordered[left].start_time).total_seconds() > window_secs:
-            expiring = ordered[left]
-            port_counts[expiring.dst_port] -= 1
-            if port_counts[expiring.dst_port] == 0:
-                del port_counts[expiring.dst_port]
-            host_counts[expiring.dst_ip] -= 1
-            if host_counts[expiring.dst_ip] == 0:
-                del host_counts[expiring.dst_ip]
-            left += 1
-        max_ports = max(max_ports, len(port_counts))
-        max_hosts = max(max_hosts, len(host_counts))
-    return max_ports, max_hosts
+
+@dataclass(frozen=True)
+class _Fanout:
+    """Peak distinct count, and the one host or port it was reached on."""
+
+    count: int = 0
+    target: str | int = ""
+
+
+def _widest(flows: Sequence[Flow], target: Callable[[Flow], str | int],
+            counted: Callable[[Flow], Hashable], window_secs: int) -> _Fanout:
+    """Group by `target`, take each group's peak distinct `counted` in any window, and
+    return the largest."""
+    groups: dict[str | int, list[Flow]] = {}
+    for flow in flows:
+        groups.setdefault(target(flow), []).append(flow)
+    fanouts = (_Fanout(peak_distinct([(f.start_time, counted(f)) for f in group], window_secs), key)
+               for key, group in groups.items())
+    return max(fanouts, key=lambda fanout: fanout.count, default=_Fanout())
 
 
 class PortScanDetector(Detector):
@@ -64,68 +65,71 @@ class PortScanDetector(Detector):
 
     def run(self, flows: Sequence[Flow]) -> list[Finding]:
         cfg = self.config.port_scan
+        fruitless = [flow for flow in flows if _is_fruitless(flow, cfg.web_ports)]
         findings: list[Finding] = []
-        for src_ip, group in _group_by_src(flows).items():
+        for src_ip, group in _group_by_src(fruitless).items():
             finding = self._evaluate(src_ip, group, cfg)
             if finding is not None:
                 findings.append(finding)
         return findings
 
-    def _evaluate(
-        self, src_ip: str, group: list[Flow], cfg: PortScanConfig
-    ) -> Finding | None:
-        """Either axis alone is enough to fire — a vertical scan won't touch
-        many hosts, a horizontal scan won't touch many ports. Both axes
-        exceeding their threshold corroborates the finding to HIGH."""
-        max_ports, max_hosts = _max_fanout_in_window(group, cfg.window_secs)
-        ports_hit = max_ports >= cfg.distinct_ports_threshold
-        hosts_hit = max_hosts >= cfg.distinct_hosts_threshold
-        if not (ports_hit or hosts_hit):
+    def _evaluate(self, src_ip: str, group: list[Flow], cfg: PortScanConfig) -> Finding | None:
+        """Any one count is enough to fire: a vertical scan stays on one host, a horizontal
+        scan on one port, and a mixed scan spreads over both. Many ports on a host together
+        with many hosts on a port raise the finding to HIGH."""
+        ports = _widest(group, lambda f: f.dst_ip, lambda f: f.dst_port, cfg.window_secs)
+        hosts = _widest(group, lambda f: f.dst_port, lambda f: f.dst_ip, cfg.window_secs)
+        targets = peak_distinct([(f.start_time, (f.dst_ip, f.dst_port)) for f in group],
+                                cfg.window_secs)
+        ports_hit = ports.count >= cfg.distinct_ports_threshold
+        hosts_hit = hosts.count >= cfg.distinct_hosts_threshold
+        targets_hit = targets >= cfg.distinct_targets_threshold
+        if not (ports_hit or hosts_hit or targets_hit):
             return None
-        severity = Severity.HIGH if (ports_hit and hosts_hit) else Severity.MEDIUM
-        return self._build_finding(
-            src_ip, group, max_ports, max_hosts, ports_hit, hosts_hit, severity, cfg
-        )
+        measurements = [
+            Measurement("different ports tried on one host", ports.count,
+                        cfg.distinct_ports_threshold, Cutoff.AT_LEAST, ports_hit,
+                        context=f"host {ports.target}"),
+            Measurement("different hosts tried on one port", hosts.count,
+                        cfg.distinct_hosts_threshold, Cutoff.AT_LEAST, hosts_hit,
+                        context=f"port {hosts.target}"),
+            Measurement("different host-and-port targets in total", targets,
+                        cfg.distinct_targets_threshold, Cutoff.AT_LEAST, targets_hit),
+        ]
+        data = {
+            "src_ip": src_ip,
+            "fruitless_connections": len(group),
+            "max_ports_on_one_host": ports.count,
+            "host_with_most_ports": ports.target,
+            "distinct_ports_threshold": cfg.distinct_ports_threshold,
+            "max_hosts_on_one_port": hosts.count,
+            "port_with_most_hosts": hosts.target,
+            "distinct_hosts_threshold": cfg.distinct_hosts_threshold,
+            "max_distinct_targets": targets,
+            "distinct_targets_threshold": cfg.distinct_targets_threshold,
+            "window_secs": cfg.window_secs,
+        }
+        severity = Severity.HIGH if ports_hit and hosts_hit else Severity.MEDIUM
+        return self._build_finding(src_ip, measurements, data, severity)
 
-    def _build_finding(
-        self,
-        src_ip: str,
-        group: list[Flow],
-        max_ports: int,
-        max_hosts: int,
-        ports_hit: bool,
-        hosts_hit: bool,
-        severity: Severity,
-        cfg: PortScanConfig,
-    ) -> Finding:
+    def _build_finding(self, src_ip: str, measurements: list[Measurement],
+                       data: dict[str, object], severity: Severity) -> Finding:
         evidence = evidence_sentence(
-            f"Source {src_ip}, busiest {cfg.window_secs} s window",
-            [
-                Measurement("distinct destination ports", max_ports,
-                            cfg.distinct_ports_threshold, Cutoff.AT_LEAST, ports_hit),
-                Measurement("distinct destination hosts", max_hosts,
-                            cfg.distinct_hosts_threshold, Cutoff.AT_LEAST, hosts_hit),
-            ],
-            "one source tried at least the cutoff number of ports or machines within a few "
-            "seconds, more than normal use does, as a port scan (probing for open services) does",
+            f"Source {src_ip}, connections refused, ignored or left unused, busiest "
+            f"{data['window_secs']} s window",
+            measurements,
+            "one source knocked on many ports or machines in a short time without holding a "
+            "conversation, as a port scan (probing for open services) does; ordinary browsing "
+            "also reaches many machines, but they accept and reply",
         )
         return Finding(
             detector=self.name,
             what=f"Source {src_ip}",
             why=(
-                "Connections fan out across far more distinct ports and/or hosts "
-                "than normal use produces in this short a window — the signature "
-                "of active reconnaissance."
+                "Fruitless connections fan out across far more ports or hosts than normal "
+                "use produces in this short a window — the signature of active reconnaissance."
             ),
-            supporting_data={
-                "src_ip": src_ip,
-                "connection_count": len(group),
-                "max_distinct_ports": max_ports,
-                "distinct_ports_threshold": cfg.distinct_ports_threshold,
-                "max_distinct_hosts": max_hosts,
-                "distinct_hosts_threshold": cfg.distinct_hosts_threshold,
-                "window_secs": cfg.window_secs,
-            },
+            supporting_data=data,
             evidence=evidence,
             severity=severity,
         )

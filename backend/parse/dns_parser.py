@@ -14,7 +14,7 @@ from datetime import datetime
 
 import dpkt
 
-from backend.models import DnsFeatures, Features, Flow
+from backend.models import DnsFeatures, DnsName, Features, Flow
 from backend.parse.capture import Packet, iter_packets
 from backend.parse.entropy import shannon_entropy
 
@@ -89,22 +89,31 @@ def _iter_dns_queries(pcap_path: str) -> Iterator[DnsQuery]:
         yield from dns_queries(packet)
 
 
-def _split_domain(name: str) -> tuple[str, str]:
-    """Split a DNS query name into (parent_domain, subdomain).
+# Second-level labels that country registries sell names under ("example.co.uk").
+_REGISTRY_SECOND_LEVEL = frozenset({"ac", "co", "com", "edu", "gov", "net", "org"})
 
-    Naive last-two-labels heuristic — "a8f3.evil.example.com" -> ("example.com",
-    "a8f3.evil"). Known limitation: wrong on multi-part TLDs like "foo.co.uk"
-    (gives parent "co.uk"). No public-suffix-list dependency for this phase —
-    scope discipline over correctness on an edge case; revisit if real captures
-    show it matters.
+
+def _parent_label_count(labels: list[str]) -> int:
+    """How many trailing labels form the registered domain: 3 under "co.uk"-style
+    country suffixes, otherwise 2."""
+    country_suffix = len(labels[-1]) == 2 and labels[-2] in _REGISTRY_SECOND_LEVEL
+    return 3 if country_suffix else 2
+
+
+def _split_domain(name: str) -> tuple[str, str]:
+    """Split a DNS query name into (parent_domain, subdomain):
+    "a8f3.evil.example.com" -> ("example.com", "a8f3.evil"), and
+    "www.example.co.uk" -> ("example.co.uk", "www").
+
+    A short rule, not the full public-suffix list: rarer suffixes ("github.io",
+    "kawasaki.jp") are still treated as the parent domain.
     """
     name = name.rstrip(".").lower()
     labels = name.split(".")
     if len(labels) <= 2:
         return name, ""
-    parent = ".".join(labels[-2:])
-    subdomain = ".".join(labels[:-2])
-    return parent, subdomain
+    keep = _parent_label_count(labels)
+    return ".".join(labels[-keep:]), ".".join(labels[:-keep])
 
 
 def _group_dns_queries(
@@ -121,6 +130,12 @@ def _group_dns_queries(
     return groups
 
 
+def _measured_name(timestamp: datetime, subdomain: str) -> DnsName:
+    """Shown with \\xNN escapes so evidence stays printable; measured on the raw bytes."""
+    raw = subdomain.encode("utf-8", "surrogateescape")
+    return DnsName(timestamp, _printable(subdomain), len(raw), shannon_entropy(raw))
+
+
 def _build_dns_flow(
     src_ip: str, parent: str, entries: list[tuple[datetime, str, str]]
 ) -> Flow:
@@ -133,18 +148,9 @@ def _build_dns_flow(
     """
     timestamps = [ts for ts, _, _ in entries]
     dst_ip = entries[0][1]
-    raw = [sub.encode("utf-8", "surrogateescape") for _, _, sub in entries if sub]  # drop apex ""
-    # Shown with \xNN escapes so evidence stays printable; measured on the raw bytes.
-    subdomains = tuple(_printable(sub) for _, _, sub in entries if sub)
-    longest = subdomains[max(range(len(raw)), key=lambda i: len(raw[i]))] if raw else ""
-    dns = DnsFeatures(
-        parent_domain=parent,
-        subdomains=subdomains,
-        query_count=len(entries),
-        max_subdomain_entropy=max((shannon_entropy(label) for label in raw), default=0.0),
-        max_subdomain_length=max((len(label) for label in raw), default=0),
-        longest_subdomain=longest,
-    )
+    # Apex queries (no subdomain) count as queries but carry no name to measure.
+    names = tuple(_measured_name(ts, sub) for ts, _, sub in entries if sub)
+    dns = DnsFeatures(parent_domain=parent, names=names, query_count=len(entries))
     return Flow(
         src_ip=src_ip,
         dst_ip=dst_ip,

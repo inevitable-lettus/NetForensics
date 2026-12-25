@@ -35,9 +35,9 @@ Rules:
 
 | Detector | MEDIUM | HIGH |
 |---|---|---|
-| `dns_exfil` | Entropy cutoff met, plus the length **or** the rate cutoff. | Entropy, length **and** rate cutoffs all met. |
-| `c2_beacon` | Always. | Never. |
-| `port_scan` | The port **or** the host cutoff met. | Both met. |
+| `dns_exfil` | Coded-names **or** all-names signal fired. | Both fired. |
+| `c2_beacon` | Timing is regular. | Also, at least 90% of connections are the same size. |
+| `port_scan` | Any one of the port, host or total cutoffs met. | Port and host cutoffs both met. |
 
 Severity measures how much independent evidence agreed. It is not a probability of harm.
 

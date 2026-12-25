@@ -11,7 +11,7 @@ scanned server became flows of their own, the victim would look like a scanner.
 |---|---|
 | `src_ip`, `dst_ip`, `src_port`, `dst_port`, `protocol` | The 5-tuple (`tcp` or `udp`). |
 | `start_time`, `end_time` | First and last packet seen, UTC. |
-| features | Per-flow numbers detectors use, such as packet counts. DNS flows also carry their queries. |
+| features | Per-flow numbers detectors use, such as packet and byte counts, and whether the contacted side **answered** (TCP SYN-ACK or data). DNS flows also carry their queried names. |
 
 ## What the parser handles
 

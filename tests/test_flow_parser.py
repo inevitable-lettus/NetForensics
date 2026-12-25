@@ -2,6 +2,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import dpkt
+import pytest
+
 from backend.parse.flow_parser import parse_flows
 from tests.fixtures.packets import syn_frame, tcp_frame, udp_frame, write_timed_pcap
 
@@ -81,3 +84,30 @@ def test_flows_are_ordered_by_start_time(tmp_path: Path):
     )
     starts = [f.start_time for f in parse_flows(str(pcap))]
     assert starts == sorted(starts)
+
+
+_SYN = syn_frame("10.0.0.5", "10.0.0.9", 40000, 443)
+_SYN_ACK = tcp_frame("10.0.0.9", "10.0.0.5", 443, 40000, dpkt.tcp.TH_SYN | dpkt.tcp.TH_ACK)
+_RESET = tcp_frame("10.0.0.9", "10.0.0.5", 443, 40000, dpkt.tcp.TH_RST | dpkt.tcp.TH_ACK)
+_UDP_ASK = udp_frame("10.0.0.5", "10.0.0.9", 40000, 53, b"q")
+
+
+@pytest.mark.parametrize(("frames", "answered"), [
+    ([_SYN], False),
+    ([_SYN, _RESET], False),
+    ([_SYN, _SYN_ACK], True),
+    ([_UDP_ASK], False),
+    ([_UDP_ASK, udp_frame("10.0.0.9", "10.0.0.5", 53, 40000, b"reply")], True),
+], ids=["syn-only", "syn-reset", "syn-ack", "udp-silence", "udp-reply"])
+def test_answered_means_the_contacted_side_accepted_or_sent_data(
+    tmp_path: Path, frames: list[bytes], answered: bool
+):
+    packets = [(BASE + i * 0.1, frame) for i, frame in enumerate(frames)]
+    (flow,) = parse_flows(str(write_timed_pcap(tmp_path / "a.pcap", packets)))
+    assert flow.features.answered is answered
+
+
+def test_accepted_without_data_is_not_a_reply(tmp_path: Path):
+    packets = [(BASE, _SYN), (BASE + 0.1, _SYN_ACK)]
+    (flow,) = parse_flows(str(write_timed_pcap(tmp_path / "a.pcap", packets)))
+    assert (flow.features.answered, flow.features.replied_with_data) == (True, False)

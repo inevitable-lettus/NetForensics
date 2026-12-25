@@ -61,10 +61,14 @@ would give the damaged head a fresh timestamp. `verify` therefore leaves it exac
 
 ## Detector choices
 
-- **DNS: entropy is required, length or rate must corroborate it.** Length alone
-  false-positives on real long names on content networks.
-- **Beacon: destination port is ignored.** A beacon that rotates ports is still one pair of hosts.
-- **Beacon severity is always MEDIUM.** One signal and nothing to corroborate it.
+- **DNS: count different names, not the most random one.** One odd hostname is common on
+  content networks; a tunnel needs many. The entropy cutoff is 3.5 because hex tops out at 4.0.
+- **Beacon: destination port is ignored.** Over 10 refused or ignored ports is a scan's shape, not a beacon's.
+- **Beacon: inbound connections are ignored.** Most old false alarms were outside bots.
+- **Beacon severity has a second signal.** Same-size connections raise MEDIUM to HIGH.
+- **Port scan: count only refused, ignored or unused connections.** Browsing reaches many
+  servers too, but they accept and reply.
+
 - **Multicast and broadcast are skipped by CIDR range.** Discovery announcements are
   perfectly regular and harmless; the suppression is in configuration, not code.
 - **Non-text DNS labels are measured as raw bytes.** Escaping a byte such as `0xE4` to four

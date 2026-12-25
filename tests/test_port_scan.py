@@ -2,17 +2,16 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
+import pytest
+
 from backend.config import CONFIG
-from backend.detectors.port_scan import (
-    PortScanDetector,
-    _group_by_src,
-    _max_fanout_in_window,
-)
+from backend.detectors.port_scan import PortScanDetector, _group_by_src
 from backend.models import Features, Flow, Severity
 
 
 def _flow(
-    src_ip: str, dst_ip: str, dst_port: int, offset_secs: float, protocol: str = "tcp"
+    src_ip: str, dst_ip: str, dst_port: int, offset_secs: float, protocol: str = "tcp",
+    answered: bool = False, replied: bool = False,
 ) -> Flow:
     ts = datetime(2026, 1, 1, tzinfo=timezone.utc) + timedelta(seconds=offset_secs)
     return Flow(
@@ -23,7 +22,8 @@ def _flow(
         protocol=protocol,
         start_time=ts,
         end_time=ts,
-        features=Features(packet_count=1, byte_count=100),
+        features=Features(packet_count=1, byte_count=100, answered=answered,
+                          replied_with_data=replied),
     )
 
 
@@ -42,53 +42,89 @@ def test_group_by_src_empty_input():
     assert _group_by_src([]) == {}
 
 
-def test_max_fanout_hand_worked_example():
-    # Five connections to the same host, 3s apart, each a new port. Window=10s.
-    # At t=12 the flow from t=0 (3s+9s=12s gap) falls outside the window and
-    # is evicted, so the port count peaks at 4 (not 5) just before eviction.
-    flows = [_flow("10.0.0.5", "203.0.113.9", 100 + i, i * 3) for i in range(5)]
-    max_ports, max_hosts = _max_fanout_in_window(flows, window_secs=10)
-    assert (max_ports, max_hosts) == (4, 1)
+_CFG = CONFIG.port_scan
+
+
+def _vertical(ports: int, gap_secs: float = 0.05, src: str = "10.0.0.5") -> list[Flow]:
+    return [_flow(src, "203.0.113.9", 1000 + i, i * gap_secs) for i in range(ports)]
+
+
+def _horizontal(hosts: int, port: int = 80, answered: bool = False) -> list[Flow]:
+    return [_flow("10.0.0.5", f"203.0.113.{i + 1}", port, i * 0.2, answered=answered)
+            for i in range(hosts)]
 
 
 def test_detector_fires_medium_on_vertical_scan():
-    # 105 distinct ports to one host, all within a 10s window -> ports axis only.
-    flows = [
-        _flow("10.0.0.5", "203.0.113.9", 1000 + i, i * 0.05) for i in range(105)
-    ]
-    findings = PortScanDetector(CONFIG).run(flows)
+    findings = PortScanDetector(CONFIG).run(_vertical(105))
     assert len(findings) == 1
     finding = findings[0]
     assert finding.detector == "port_scan"
     assert finding.what == "Source 10.0.0.5"
     assert finding.severity == Severity.MEDIUM
-    assert finding.supporting_data["max_distinct_ports"] == 105
-    assert finding.supporting_data["max_distinct_hosts"] == 1
+    assert finding.supporting_data["max_ports_on_one_host"] == 105
+    assert finding.supporting_data["max_hosts_on_one_port"] == 1
+    assert "different ports tried on one host 105" in finding.evidence
 
 
 def test_detector_fires_medium_on_horizontal_scan():
-    # 12 distinct hosts on one port, all within a 10s window -> hosts axis only.
-    flows = [
-        _flow("10.0.0.5", f"203.0.113.{i}", 80, i * 0.2) for i in range(12)
-    ]
-    findings = PortScanDetector(CONFIG).run(flows)
-    assert len(findings) == 1
-    finding = findings[0]
+    (finding,) = PortScanDetector(CONFIG).run(_horizontal(_CFG.distinct_hosts_threshold))
     assert finding.severity == Severity.MEDIUM
-    assert finding.supporting_data["max_distinct_hosts"] == 12
-    assert finding.supporting_data["max_distinct_ports"] == 1
+    assert finding.supporting_data["max_hosts_on_one_port"] == _CFG.distinct_hosts_threshold
+    assert finding.supporting_data["max_ports_on_one_host"] == 1
+
+
+def test_one_short_of_either_cutoff_is_silent():
+    detector = PortScanDetector(CONFIG)
+    assert detector.run(_vertical(_CFG.distinct_ports_threshold - 1)) == []
+    assert detector.run(_horizontal(_CFG.distinct_hosts_threshold - 1)) == []
+    assert len(detector.run(_vertical(_CFG.distinct_ports_threshold))) == 1
 
 
 def test_detector_fires_high_when_both_axes_corroborate():
-    # 105 distinct ports spread over only 12 distinct hosts, all in-window ->
-    # both axes exceed their threshold.
-    flows = [
-        _flow("10.0.0.5", f"203.0.113.{i % 12}", 1000 + i, i * 0.05)
-        for i in range(105)
-    ]
-    findings = PortScanDetector(CONFIG).run(flows)
-    assert len(findings) == 1
-    assert findings[0].severity == Severity.HIGH
+    flows = _vertical(_CFG.distinct_ports_threshold) + _horizontal(_CFG.distinct_hosts_threshold)
+    (finding,) = PortScanDetector(CONFIG).run(flows)
+    assert finding.severity == Severity.HIGH
+
+
+def test_answered_connections_to_many_hosts_are_browsing_not_a_scan():
+    assert PortScanDetector(CONFIG).run(_horizontal(100, port=443, answered=True)) == []
+    (finding,) = PortScanDetector(CONFIG).run(_horizontal(100, port=443))
+    assert finding.supporting_data["max_hosts_on_one_port"] == 100
+    assert "connections refused, ignored or left unused" in finding.evidence
+
+
+def test_sweep_of_open_but_unused_ports_fires_except_on_web_ports():
+    # Every host accepts and nothing is said: a sweep on 445, a browser's spare sockets on 443.
+    assert len(PortScanDetector(CONFIG).run(_horizontal(100, port=445, answered=True))) == 1
+    assert PortScanDetector(CONFIG).run(_horizontal(100, port=443, answered=True)) == []
+
+
+def test_hosts_that_reply_with_data_are_never_a_scan():
+    flows = [_flow("10.0.0.5", f"203.0.113.{i + 1}", 445, i * 0.2, answered=True, replied=True)
+             for i in range(100)]
+    assert PortScanDetector(CONFIG).run(flows) == []
+
+
+def test_mixed_scan_fires_on_total_targets_alone():
+    # 10 ports on each of 10 hosts: under both single cutoffs, 100 targets in total.
+    flows = [_flow("10.0.0.5", f"203.0.113.{host}", 1000 + port, host + port * 0.05)
+             for host in range(10) for port in range(10)]
+    (finding,) = PortScanDetector(CONFIG).run(flows)
+    assert finding.severity == Severity.MEDIUM
+    assert finding.supporting_data["max_distinct_targets"] == 100
+
+
+def test_slow_scan_of_one_port_per_second_fires():
+    (finding,) = PortScanDetector(CONFIG).run(_vertical(120, gap_secs=1.0))
+    # An event exactly window_secs old is still inside the window.
+    assert finding.supporting_data["max_ports_on_one_host"] == _CFG.window_secs + 1
+
+
+@pytest.mark.parametrize("group", ["239.1.1.{}", "ff02::{:x}"])
+def test_multicast_destinations_are_ignored(group: str):
+    flows = [_flow("10.0.0.5", group.format(i + 1), 5353, i * 0.1, "udp")
+             for i in range(_CFG.distinct_hosts_threshold * 2)]
+    assert PortScanDetector(CONFIG).run(flows) == []
 
 
 def test_detector_does_not_fire_on_normal_traffic():
@@ -102,22 +138,17 @@ def test_detector_does_not_fire_on_normal_traffic():
 
 
 def test_detector_ignores_fanout_spread_outside_the_window():
-    # 150 distinct ports to one host, but 20s apart each -> never more than
-    # one flow inside any 10s window. Proves the sliding window is enforced,
-    # not a naive whole-capture distinct-port count.
-    flows = [_flow("10.0.0.5", "203.0.113.9", 1000 + i, i * 20) for i in range(150)]
-    findings = PortScanDetector(CONFIG).run(flows)
+    # 150 distinct ports to one host, one per half window -> at most 3 inside any window.
+    # Proves the sliding window is enforced, not a whole-capture distinct-port count.
+    findings = PortScanDetector(CONFIG).run(_vertical(150, gap_secs=_CFG.window_secs / 2))
     assert findings == []
 
 
 def test_detector_evaluates_sources_independently():
-    scanner = [
-        _flow("10.0.0.5", "203.0.113.9", 1000 + i, i * 0.05) for i in range(105)
-    ]
     normal = [
         _flow("10.0.0.7", "203.0.113.9", 443, 0),
         _flow("10.0.0.7", "198.51.100.2", 80, 1),
     ]
-    findings = PortScanDetector(CONFIG).run(scanner + normal)
+    findings = PortScanDetector(CONFIG).run(_vertical(105) + normal)
     assert len(findings) == 1
     assert findings[0].what == "Source 10.0.0.5"

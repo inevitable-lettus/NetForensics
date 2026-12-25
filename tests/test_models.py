@@ -23,11 +23,13 @@ def test_flow_five_tuple() -> None:
 
 
 def test_dns_flow_carries_features() -> None:
-    flow = dns_flow("evil.com", ["a3f9kd02", "x7"], entropy=4.2, query_count=300)
+    flow = dns_flow("evil.com", ["a3f9kd02", "x7"], query_count=300)
     assert isinstance(flow.features, Features)
     assert isinstance(flow.features.dns, DnsFeatures)
     assert flow.features.dns.parent_domain == "evil.com"
-    assert flow.features.dns.max_subdomain_entropy == 4.2
+    assert [(n.text, n.length) for n in flow.features.dns.names] == [("a3f9kd02", 8), ("x7", 2)]
+    assert flow.features.dns.names[1].entropy == 1.0
+    assert flow.features.dns.query_count == 300
 
 
 def test_finding_carries_explainability_contract() -> None:

@@ -19,15 +19,22 @@ from enum import Enum
 
 
 @dataclass(frozen=True)
+class DnsName:
+    """One query's subdomain part, measured on its raw bytes."""
+
+    timestamp: datetime
+    text: str       # printable form (bad bytes as \\xNN)
+    length: int     # raw bytes
+    entropy: float  # bits per raw byte
+
+
+@dataclass(frozen=True)
 class DnsFeatures:
     """Plaintext-DNS fields extracted for the DNS-exfil detector."""
 
     parent_domain: str
-    subdomains: tuple[str, ...]
+    names: tuple[DnsName, ...]  # one per query that had a subdomain, in capture order
     query_count: int
-    max_subdomain_entropy: float  # bits per raw byte of the most random label
-    max_subdomain_length: int  # raw bytes of the longest label
-    longest_subdomain: str = ""  # that label as shown in evidence (bad bytes as \xNN)
 
 
 @dataclass(frozen=True)
@@ -46,6 +53,10 @@ class Features:
 
     packet_count: int
     byte_count: int
+    # The contacted side accepted the connection (TCP SYN-ACK) or sent data. False = the
+    # port was closed (reset) or nothing came back.
+    answered: bool = False
+    replied_with_data: bool = False  # the contacted side sent application data
     inter_arrival_times: tuple[float, ...] = ()
     dns: DnsFeatures | None = None
     tls: TlsFeatures | None = None

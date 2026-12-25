@@ -3,9 +3,6 @@ sentences are asserted word for word: they are what a reviewer reads."""
 
 from __future__ import annotations
 
-import dataclasses
-from datetime import timedelta
-
 import pytest
 
 from backend.config import CONFIG
@@ -59,28 +56,36 @@ def test_evidence_needs_a_measurement():
 
 
 def test_dns_sentence():
-    flow = dns_flow("evil.example.com", ["a8f3k2j9d0s7f6g5h4j3k2l1m0n9b8v7c6x5z4"], 4.6, 300)
-    (finding,) = DnsExfilDetector(CONFIG).run([flow])
+    # Twelve different names: rotations of one 38-character random-looking string.
+    base = "a8f3k2j9d0s7f6g5h4j3k2l1m0n9b8v7c6x5z4"
+    names = [base[i:] + base[:i] for i in range(12)]
+    (finding,) = DnsExfilDetector(CONFIG).run(
+        [dns_flow("evil.example.com", names, query_count=300)])
     assert finding.evidence == (
-        "DNS parent domain 'evil.example.com', longest subdomain "
-        "'a8f3k2j9d0s7f6g5h4j3k2l1m0n9b8v7c6x5z4': Shannon entropy 4.60 bits/char "
-        "(cutoff: at least 4.2 bits/char, met; benign baseline about 2.5); subdomain length "
-        "38 chars (cutoff: at least 30 chars, met); query rate 18000.0 queries per 60 s "
-        "(cutoff: at least 50 queries per 60 s, met; scaled to a 60 s window from 300 queries "
-        "in total). Meaning: the subdomains look random, and are "
-        "long or frequent, as when data is smuggled out encoded in DNS queries."
+        "Host 10.0.0.5, DNS parent domain 'evil.example.com', longest subdomain "
+        "'a8f3k2j9d0s7f6g5h4j3k2l1m0n9b8v7c6x5z4', busiest 60 s window: different "
+        "coded-looking names 12 (cutoff: at least 10, met; at least 30 chars long and 3.5 "
+        "bits/char random; ordinary names about 2.8); different names of any kind 12 (cutoff: "
+        "at least 30, not met; 300 queries in the whole capture); longest subdomain length 38 "
+        "chars (cutoff: at least 30 chars, met; randomness 4.62 bits/char). Meaning: the "
+        "host kept asking for new, long names under one domain, as when data is smuggled out "
+        "encoded in DNS queries; ordinary use repeats a few short names."
     )
 
 
 def test_beacon_sentence():
-    offsets = [0, 60, 121, 179, 241, 301, 362, 419, 481, 541]
+    gaps = [60, 61, 58, 62, 60, 60, 61, 57, 62, 60]
+    offsets = [sum((gaps * 2)[:i]) for i in range(20)]
     (finding,) = C2BeaconDetector(CONFIG).run(
         [beacon_flow("10.0.0.5", "203.0.113.9", off) for off in offsets])
     assert finding.evidence == (
-        "Host 10.0.0.5 to 203.0.113.9: connections 10 (cutoff: at least 10, met); coefficient "
-        "of variation of the gaps 0.028 (cutoff: at most 0.1, met; mean gap 60.1 s, spread "
-        "±1.7 s). Meaning: the connections arrive at machine-regular intervals, as an "
-        "automated check-in (C2 beacon) does; people browsing are irregular."
+        "Host 10.0.0.5 to 203.0.113.9: connections 20 (cutoff: at least 20, met); coefficient "
+        "of variation of the gaps 0.027 (cutoff: at most 0.15, met; mean gap 60.1 s, spread "
+        "±1.6 s); connections of the same size 100.0 % (cutoff: at least 90 %, met; raises "
+        "the severity to HIGH when met). Meaning: the connections go out at machine-regular "
+        "intervals, as an automated check-in (C2 beacon) does; people browsing are irregular. "
+        "Legitimate software that polls a server looks the same, so check who owns the "
+        "destination."
     )
 
 
@@ -88,25 +93,11 @@ def test_port_scan_sentence_shows_which_axis_fired():
     flows = [scan_flow("10.0.0.5", "203.0.113.9", 1000 + i, i * 0.05) for i in range(105)]
     (finding,) = PortScanDetector(CONFIG).run(flows)
     assert finding.evidence == (
-        "Source 10.0.0.5, busiest 10 s window: distinct destination ports 105 (cutoff: at "
-        "least 100, met); distinct destination hosts 1 (cutoff: at least 10, not met). "
-        "Meaning: one source tried at least the cutoff number of ports or machines within a "
-        "few seconds, more than normal use does, as a port scan (probing for open services) "
-        "does."
+        "Source 10.0.0.5, connections refused, ignored or left unused, busiest 60 s window: different ports "
+        "tried on one host 105 (cutoff: at least 20, met; host 203.0.113.9); different hosts "
+        "tried on one port 1 (cutoff: at least 20, not met; port 1000); different "
+        "host-and-port targets in total 105 (cutoff: at least 50, met). Meaning: one source "
+        "knocked on many ports or machines in a short time without holding a conversation, as "
+        "a port scan (probing for open services) does; ordinary browsing also reaches many "
+        "machines, but they accept and reply."
     )
-
-
-
-@pytest.mark.parametrize(("queries", "seconds", "expected"), [
-    (50, 60.5, "query rate 49.6 queries per 60 s (cutoff: at least 50 queries per 60 s, "
-               "not met; scaled to a 60 s window from 50 queries in total)"),
-    (1, 0, "query rate 1.0 queries per 60 s (cutoff: at least 50 queries per 60 s, not met; "
-           "scaled to a 60 s window from 1 query in total)"),
-])
-def test_dns_rate_wording_near_the_cutoff(queries, seconds, expected):
-    # Pam's QA cases: a rate just under 50 must not print as "50", and one query is
-    # "1 query". The long subdomain carries the finding.
-    flow = dns_flow("evil.example.com", ["a8f3k2j9d0s7f6g5h4j3k2l1m0n9b8v7c6x5z4"], 4.6, queries)
-    flow = dataclasses.replace(flow, end_time=flow.start_time + timedelta(seconds=seconds))
-    (finding,) = DnsExfilDetector(CONFIG).run([flow])
-    assert expected in finding.evidence
