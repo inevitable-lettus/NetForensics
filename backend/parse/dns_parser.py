@@ -17,6 +17,7 @@ import dpkt
 from backend.models import DnsFeatures, DnsName, Features, Flow
 from backend.parse.capture import Packet, iter_packets
 from backend.parse.entropy import shannon_entropy
+from backend.printable import printable
 
 DnsQuery = tuple[datetime, str, str, str]  # (timestamp, src_ip, dst_ip, query_name)
 
@@ -55,13 +56,6 @@ def _questions_lossless(payload: bytes) -> list[str]:
         names.append(b".".join(labels).decode("utf-8", errors="surrogateescape"))
         offset += _QUESTION_TAIL_LEN
     return names
-
-
-def _printable(text: str) -> str:
-    """Show a name that may hold surrogate-kept bytes with `\\xNN` escapes. The surrogates
-    live only inside the parser: anything stored, printed or used as a key goes through
-    this first, since a lone surrogate cannot be encoded (SQLite, stdout)."""
-    return text.encode("utf-8", "surrogateescape").decode("utf-8", "backslashreplace")
 
 
 def _query_names(payload: bytes) -> list[str]:
@@ -125,7 +119,7 @@ def _group_dns_queries(
     groups: dict[tuple[str, str], list[tuple[datetime, str, str]]] = {}
     for timestamp, src_ip, dst_ip, qname in records:
         parent, subdomain = _split_domain(qname)
-        parent = _printable(parent)
+        parent = printable(parent)
         groups.setdefault((src_ip, parent), []).append((timestamp, dst_ip, subdomain))
     return groups
 
@@ -133,7 +127,7 @@ def _group_dns_queries(
 def _measured_name(timestamp: datetime, subdomain: str) -> DnsName:
     """Shown with \\xNN escapes so evidence stays printable; measured on the raw bytes."""
     raw = subdomain.encode("utf-8", "surrogateescape")
-    return DnsName(timestamp, _printable(subdomain), len(raw), shannon_entropy(raw))
+    return DnsName(timestamp, printable(subdomain), len(raw), shannon_entropy(raw))
 
 
 def _build_dns_flow(

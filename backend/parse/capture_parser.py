@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from backend.models import Flow
-from backend.parse.capture import iter_packets
+from backend.parse.capture import PacketReader
 from backend.parse.dns_parser import DnsQuery, build_dns_flows, dns_queries
 from backend.parse.flow_parser import FlowBuilder
 
@@ -19,13 +19,16 @@ from backend.parse.flow_parser import FlowBuilder
 class ParsedCapture:
     flows: list[Flow]
     dns_flows: list[Flow]
+    capture_note: str | None = None  # what could not be analysed, if anything
 
 
 def parse_capture(capture_path: str) -> ParsedCapture:
     """Decode every packet once; feed it to the flow builder and the DNS collector."""
     builder = FlowBuilder()
     queries: list[DnsQuery] = []
-    for packet in iter_packets(capture_path):
+    packets = PacketReader(capture_path)
+    for packet in packets:
         builder.add(packet)
         queries.extend(dns_queries(packet))
-    return ParsedCapture(flows=builder.flows(), dns_flows=build_dns_flows(queries))
+    return ParsedCapture(flows=builder.flows(), dns_flows=build_dns_flows(queries),
+                         capture_note=packets.note)

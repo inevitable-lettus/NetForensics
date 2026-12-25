@@ -38,5 +38,6 @@ def analyze_pcap(case_id: str, pcap_path: str, config: Config = CONFIG,
     parsed = parse_capture(pcap_path)
     findings = _run_detectors(config, parsed.dns_flows, parsed.flows, blocklist)
     return CaseRecord(
-        case_id=case_id, seal=seal, findings=tuple(findings), flow_count=len(parsed.flows)
+        case_id=case_id, seal=seal, findings=tuple(findings), flow_count=len(parsed.flows),
+        capture_note=parsed.capture_note,
     )
