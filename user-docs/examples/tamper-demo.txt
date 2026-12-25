@@ -13,6 +13,7 @@ check                before      after
 pcap_digests         PASS        FAIL
 custody_chain        PASS        PASS
 seal_binding         PASS        PASS
+findings_record      PASS        PASS
 rfc3161_timestamp    NOT RUN     NOT RUN
 chain_head_anchor    NOT RUN     NOT RUN
 verdict              INCOMPLETE  ALTERED

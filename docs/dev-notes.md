@@ -31,6 +31,7 @@ own code or plain arithmetic.
 17. [The user documentation site](#17-the-user-documentation-site-issues-24-31)
 18. [Verification and the tamper test on the web page](#18-verification-and-the-tamper-test-on-the-web-page-issue-5)
 19. [The forensic PDF report](#19-the-forensic-pdf-report-issue-6)
+20. [Protecting the findings](#20-protecting-the-findings)
 
 ## Words used throughout
 
@@ -92,32 +93,44 @@ then "Meaning:" in plain words.
 because the detectors reason about conversations.
 
 **Steps.**
-1. Read the file once (`parse/capture.py`; pcap or pcapng) and decode each packet with
-   `dpkt`; skip anything that is not TCP/UDP over IPv4 or IPv6. The same pass also
+1. Read the file once (`parse/capture_file.py`; pcap or pcapng) and decode each packet with
+   `dpkt` (`parse/capture.py`); skip anything that is not TCP/UDP over IPv4 or IPv6. The same pass also
    collects DNS queries (`parse/capture_parser.py`), so the file is never read twice.
 2. Give each packet a direction-independent key: both endpoints (IP and port) plus
    TCP/UDP, sorted. A packet and its reply get the same key, so they share a flow.
 3. The first packet for a key starts a flow; later ones add to its packet count, byte
    count and end time.
 4. A TCP SYN (SYN flag set, ACK not set) on a key with an open flow closes it and starts a
-   new one, so a client reconnecting from the same port becomes two connections.
-5. `src_ip` is whoever sent the first packet (the initiator).
+   new one, so a client reconnecting from the same port becomes two connections. Unless it
+   carries the **same sequence number** (a random start number each connection picks): then it
+   is the same attempt sent again, and stays in its flow.
+5. `src_ip` is whoever opened the connection (the initiator). If the opening was not captured,
+   a SYN-ACK must come from the contacted side, and otherwise the lower port is the server.
 
 **Example: why orientation matters.** Machine S scans machine T on 3 ports and T replies on
 each. If replies were their own flows, T would also look like it contacted S on 3 ports and
 a scan detector could blame the victim. Folding both directions into the initiator's flow
 makes only S the source.
 
+**Example: why retries matter.** Malware calls a dead server every 60 s, and the system
+retries each unanswered SYN after 1 s and 3 s. Counted as separate connections the gaps are
+1, 2, 57, 1, 2, 57: irregular, no finding. Counted as one attempt they are 60, 60, 60: a beacon.
+
+**Cut-off or damaged files.** Every complete packet before the damage is analysed, and the
+case carries a note that says how much was read: in the output, the PDF, the web page and the
+custody chain.
+
 **Limits.**
 - A UDP conversation reusing the same endpoints stays one flow forever (no idle timeout).
-- If a capture starts mid-conversation, the first packet may be a reply and the initiator
-  is guessed wrong.
+- If a capture starts mid-conversation, the initiator is inferred from the ports and can be
+  wrong when both are high. For UDP it is always the first speaker.
+- After damage in the middle of a file, the rest is not read, even if it is fine.
 - **Answered or not.** A flow is `answered` when the contacted side sent a TCP SYN-ACK or any
   data. The port-scan detector counts only the others. "Sent data" is read from the length in
   the IP header, so captures that kept only headers still work.
 - If the capture holds only one direction of traffic, every flow looks unanswered.
 - `inter_arrival_times` is left empty; the C2 detector computes gaps itself.
-- pcapng with several interfaces: only the first interface's link type is used (dpkt).
+- pcapng packets without a timestamp (Simple Packet Blocks) are not read.
 
 ---
 
@@ -404,8 +417,9 @@ or signature is refused; only the reply's spare CA copy and 11 label bytes can c
   certificate itself (1.0.9 fixes this; the pin stays).
 - Revocation is not checked; one pinned certificate (renewed Feb 2026), so older tokens fail.
 - Uploads can wait up to 5 s on a slow TSA (the CLI too, unless `--offline`).
-- Deleting a token *and* resetting to PENDING looks like "never stamped": closed by a
-  custody entry on grant (#12), which also re-checks tokens during verification.
+- Deleting a token *and* resetting to PENDING would look like "never stamped", so every grant
+  adds a `timestamp` custody entry holding the token's SHA-256. Cases stamped before
+  2026-12-25 have no such entry.
 - Redirects are not followed (a 307 counts as "unavailable"); the TSA URL is fixed config.
 
 ---
@@ -585,9 +599,9 @@ The human approved every recommendation in the former "Open questions" section o
 ## 15. Case verification and chain-head anchoring (issue #12)
 
 **What it does.** `verify_case` (`backend/evidence/verify.py`) answers "is this still the
-evidence that was sealed?" with five checks, all always run: `pcap_digests` (BLAKE3,
+evidence that was sealed?" with six checks, all always run: `pcap_digests` (BLAKE3,
 SHA-256 and size of the stored file), `custody_chain`, `seal_binding` (entry 0 belongs to
-this seal), `rfc3161_timestamp` and `chain_head_anchor`. Any failed check gives ALTERED;
+this seal), `findings_record` (section 20), `rfc3161_timestamp` and `chain_head_anchor`. Any failed check gives ALTERED;
 otherwise any check not yet possible (a PENDING timestamp) gives INCOMPLETE; otherwise INTACT.
 INTACT means "matches the seal and an independent timestamp", not "admissible".
 
@@ -685,7 +699,7 @@ the update flag, read the diff, commit it.
 **What it does.** The web page (`frontend/`) has three tabs per case: Findings,
 Verification and Tamper test. Both actions call the same code as the CLI
 (`backend/case_verification.py`), through two API routes:
-- `POST /api/cases/{id}/verify` returns the verdict and the five checks, each with its
+- `POST /api/cases/{id}/verify` returns the verdict and the six checks, each with its
   evidence sentence. As on the CLI, the run is recorded in the custody chain and the head
   re-anchored, unless the case is ALTERED; then nothing is written.
 - `POST /api/cases/{id}/tamper-test` copies the stored capture to a temporary file,
@@ -697,7 +711,7 @@ red ALTERED, amber INCOMPLETE. A check that could not run yet (a pending timesta
 amber "Not run", never green: pending is not proof.
 
 **Example.** `synthetic-c2-beacon.pcap` (1,424 bytes) with a live FreeTSA timestamp:
-Verification shows VERIFIED, all five checks passed. The tamper test flips a bit of byte
+Verification shows VERIFIED, all six checks passed. The tamper test flips a bit of byte
 712: the copy goes from VERIFIED to ALTERED, only "Evidence file" fails, with the sealed and
 measured BLAKE3 and SHA-256 side by side.
 
@@ -721,7 +735,7 @@ integrity verification, findings, chain of custody. `backend/report/pdf.py` only
 the caller passes the verification result and custody entries in (`ReportContext`).
 
 **Key concept: the report verifies, but records nothing.** At generation time it runs the
-same five checks as `verify`, read-only. It does not append a custody entry or re-anchor.
+same six checks as `verify`, read-only. It does not append a custody entry or re-anchor.
 Why: a document that changes the thing it describes is harder to defend. Downloading the
 report twice gives the same verdict, and the chain only grows when someone runs `verify`
 on purpose. (Section 12 used to say export should anchor the head; this is the decision.)
@@ -737,3 +751,30 @@ ALTERED, `pcap_digests` FAIL with the sealed and measured hashes.
 **Limits.** The report is as trustworthy as whoever holds it: it is not signed. A reader
 checks it by running `verify` on the case, or comparing the printed head with the anchor.
 
+---
+
+## 20. Protecting the findings
+
+**What it does.** Makes an edited, deleted or planted finding show up as ALTERED
+(`backend/evidence/findings_record.py`).
+
+**The gap.** The seal and the chain protected the capture, but the findings sat in an ordinary
+table. Someone with write access to the database could plant a finding, and `verify` said
+INTACT while the PDF printed it.
+
+**How it works.** When a capture is analysed, all findings (every field), the flow count and
+the "what was not analysed" note are written as one fixed text and hashed with SHA-256. The
+hash goes into the `analyze` custody entry, which the chain protects. `verify` hashes the
+stored findings again and compares.
+
+**Example.** A finding says CV 0.05. Change it to 0.9 in the database: the stored findings no
+longer hash to the value in custody entry 1, so `findings_record` fails and the case is ALTERED.
+
+**Reading at one moment.** `verify` reads the case, chain and anchors in one database
+transaction. Read separately, another process writing in between looked like tampering.
+A row that cannot be read back at all is also ALTERED, not a crash.
+
+**Limits.**
+- Cases stored before 2026-12-25 only recorded each finding's detector, severity and subject.
+  Those are compared, but the evidence text cannot be, so such a case is INCOMPLETE at best.
+- It proves the findings are the ones the analysis produced, not that they are right.

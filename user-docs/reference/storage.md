@@ -17,7 +17,7 @@ evidence_store/
 
 | Table | Holds |
 |---|---|
-| `cases` | One row per case: case id, flow count, creation time. |
+| `cases` | One row per case: case id, flow count, creation time, and a note if part of the capture could not be analysed. |
 | `seals` | The seal: file name and size, both hashes, received time, timestamp status (`pending` or `granted`), the stored token, its time and the authority URL. |
 | `findings` | The findings of each case, in order: detector, what, why, supporting data, evidence sentence, severity. |
 | `custody_entries` | The hash-chained custody log, one row per event: index, time, event type, detail, previous hash, entry hash, payload. |
@@ -33,7 +33,8 @@ evidence_store/
   blob with that name already exists (the same evidence twice), it is re-hashed first and the
   store refuses loudly if it was altered.
 - **Read-only blobs.** Stored captures are made read-only.
-- **All or nothing.** A case, its seal and its findings are written in one transaction.
+- **All or nothing.** A case, its seal, its findings and its first custody entries are written in one
+  transaction.
 
 ## What this does not protect against
 

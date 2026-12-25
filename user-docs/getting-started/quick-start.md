@@ -48,7 +48,7 @@ python -m backend.cli --offline verify <case-id>
 --8<-- "user-docs/examples/verify-offline.txt"
 ```
 
-Five checks ran. Three passed. The two that need a timestamp authority say `NOT RUN`, so
+Six checks ran. Four passed. The two that need a timestamp authority say `NOT RUN`, so
 the verdict is **INCOMPLETE** (exit code 2): nothing is wrong, but no outside clock vouches
 for the seal yet. Run `retry-timestamps` once you are online and verify again to reach
 INTACT.

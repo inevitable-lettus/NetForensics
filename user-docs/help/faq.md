@@ -53,7 +53,7 @@ refused connections.
 ## Can I use a pcapng file?
 
 Yes. pcapng and classic pcap are both read directly. In a pcapng file with several
-interfaces, only the first interface's link type is used.
+interfaces, each keeps its own link type and clock.
 
 ## What about the web interface?
 
