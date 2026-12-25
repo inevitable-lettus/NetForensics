@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getCase, uploadPcap } from "./api";
 import { CaseView } from "./components/CaseView";
 import { OpenCaseForm } from "./components/OpenCaseForm";
@@ -17,19 +17,31 @@ export default function App() {
   const [record, setRecord] = useState<CaseRecord | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const latestRequest = useRef(0);
 
+  // Only the newest request may change the page: a slow earlier one must not replace the
+  // case that was asked for after it.
   async function load(work: () => Promise<CaseRecord>, failureText: string) {
+    const request = ++latestRequest.current;
+    const isLatest = () => request === latestRequest.current;
     setBusy(true);
     setError(null);
     try {
       const next = await work();
+      if (!isLatest()) return;
       setRecord(next);
       setCaseHash(next.case_id);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : failureText);
+      if (isLatest()) setError(failure instanceof Error ? failure.message : failureText);
     } finally {
-      setBusy(false);
+      if (isLatest()) setBusy(false);
     }
+  }
+
+  function closeCase() {
+    latestRequest.current += 1;
+    setBusy(false);
+    setRecord(null);
   }
 
   // Open the case named in the hash on first load, and again whenever the hash changes
@@ -38,7 +50,7 @@ export default function App() {
     function openFromHash() {
       const caseId = caseFromHash();
       if (caseId) void load(() => getCase(caseId), "Could not open the case.");
-      else if (window.location.hash === "") setRecord(null);
+      else if (window.location.hash === "") closeCase();
     }
     openFromHash();
     window.addEventListener("hashchange", openFromHash);
@@ -48,7 +60,7 @@ export default function App() {
   return (
     <div className="shell">
       <header className="topbar">
-        <a className="brand" href="/" onClick={(event) => { event.preventDefault(); setRecord(null); setCaseHash(null); }}>
+        <a className="brand" href="/" onClick={(event) => { event.preventDefault(); closeCase(); setCaseHash(null); }}>
           <span className="brand-mark" aria-hidden="true" />
           NetForensics
         </a>

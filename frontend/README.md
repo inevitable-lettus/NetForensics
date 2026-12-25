@@ -1,7 +1,7 @@
 # Frontend
 
 React + TypeScript (Vite) page: upload a pcap or open a case by id, see the evidence
-seal and the findings with their evidence strings, verify the case (five checks and the
+seal and the findings with their evidence strings, verify the case (six checks and the
 verdict) and run the tamper test on a throwaway copy. The PDF report link is unchanged.
 
 ```
