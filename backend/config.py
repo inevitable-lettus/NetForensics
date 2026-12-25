@@ -35,7 +35,7 @@ class C2BeaconConfig:
     # A shorter regular gap is one page load or download opening connections in a burst,
     # not a check-in that waits between calls. With two gaps, both must be this long.
     min_gap_secs: float = 0.25
-    # 0.15 tolerates random jitter of about +/-25% on a fixed interval.
+    # 0.15 tolerates random jitter of about +/-20% on a fixed interval.
     max_coefficient_of_variation: float = 0.15
     # Second timing shape: a check-in that alternates two waits (0.5 s, then 2 s). Its CV is
     # high, but nearly every gap sits at one of two values. Needs more samples, because a
@@ -52,7 +52,7 @@ class C2BeaconConfig:
 
 @dataclass(frozen=True)
 class PortScanConfig:
-    # Counted only over fruitless connections (port_scan._fruitless). Highest values from
+    # Counted only over fruitless connections (port_scan._is_fruitless). Highest values from
     # ordinary hosts in the development captures: 14 ports, 7 hosts, 16 targets.
     distinct_ports_threshold: int = 20      # different ports on one host
     distinct_hosts_threshold: int = 20      # different hosts on one port

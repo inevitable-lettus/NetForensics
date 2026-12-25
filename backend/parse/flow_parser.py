@@ -45,7 +45,7 @@ class _OpenFlow:
         self.packet_count += 1
         self.byte_count += packet.size_bytes
         if not self._from_initiator(packet):
-            self.replied_with_data = self.replied_with_data or bool(packet.payload)
+            self.replied_with_data = self.replied_with_data or packet.carries_data
             self.answered = (self.answered or packet.accepts_connection
                              or self.replied_with_data)
         elif packet.payload and not self.client_payload_seen:

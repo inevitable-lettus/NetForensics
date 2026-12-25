@@ -6,7 +6,7 @@ import dpkt
 import pytest
 
 from backend.parse.flow_parser import parse_flows
-from tests.fixtures.packets import syn_frame, tcp_frame, udp_frame, write_timed_pcap
+from tests.fixtures.packets import syn_frame, tcp_frame, tcp_payload_frame, udp_frame, write_timed_pcap
 
 BASE = 1_700_000_000.0
 
@@ -105,6 +105,15 @@ def test_answered_means_the_contacted_side_accepted_or_sent_data(
     packets = [(BASE + i * 0.1, frame) for i, frame in enumerate(frames)]
     (flow,) = parse_flows(str(write_timed_pcap(tmp_path / "a.pcap", packets)))
     assert flow.features.answered is answered
+
+
+@pytest.mark.parametrize("kept_bytes", [54, 60, 65535])
+def test_reply_counts_when_the_capture_kept_only_headers(tmp_path: Path, kept_bytes: int):
+    reply = tcp_payload_frame("10.0.0.9", "10.0.0.5", 993, 40000, b"y" * 900)
+    packets = [(BASE, syn_frame("10.0.0.5", "10.0.0.9", 40000, 993)),
+               (BASE + 0.1, reply[:kept_bytes])]
+    (flow,) = parse_flows(str(write_timed_pcap(tmp_path / "a.pcap", packets)))
+    assert flow.features.replied_with_data
 
 
 def test_accepted_without_data_is_not_a_reply(tmp_path: Path):

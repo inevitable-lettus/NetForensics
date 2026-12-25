@@ -113,7 +113,8 @@ makes only S the source.
 - If a capture starts mid-conversation, the first packet may be a reply and the initiator
   is guessed wrong.
 - **Answered or not.** A flow is `answered` when the contacted side sent a TCP SYN-ACK or any
-  data. The port-scan detector counts only the others.
+  data. The port-scan detector counts only the others. "Sent data" is read from the length in
+  the IP header, so captures that kept only headers still work.
 - If the capture holds only one direction of traffic, every flow looks unanswered.
 - `inter_arrival_times` is left empty; the C2 detector computes gaps itself.
 - pcapng with several interfaces: only the first interface's link type is used (dpkt).

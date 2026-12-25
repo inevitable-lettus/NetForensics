@@ -38,6 +38,7 @@ class Packet:
     size_bytes: int          # captured frame length
     payload: bytes           # transport payload (TCP data or UDP data)
     tcp_flags: int = 0       # 0 for UDP
+    carries_data: bool = False  # data was sent, even if the capture kept only headers
 
     @property
     def opens_connection(self) -> bool:
@@ -75,6 +76,16 @@ def _addresses(ip: object) -> tuple[str, str] | None:
     return None
 
 
+def _declared_data_length(ip: dpkt.ip.IP | dpkt.ip6.IP6, segment: object) -> int:
+    """Transport data bytes according to the IP header. A capture taken with a small
+    snapshot length drops the data itself, but the header still says it was there."""
+    header = segment.off * 4 if isinstance(segment, dpkt.tcp.TCP) else segment.__hdr_len__
+    if isinstance(ip, dpkt.ip.IP):
+        return ip.len - ip.hl * 4 - header
+    extensions = sum(len(extension) for extension in ip.all_extension_headers)
+    return ip.plen - extensions - header
+
+
 def decode_frame(link_type: int, ts: float, buf: bytes) -> Packet | None:
     """One raw frame -> `Packet`, or None when it is not IPv4/IPv6 TCP/UDP."""
     ip = _ip_layer(link_type, buf)
@@ -88,11 +99,13 @@ def decode_frame(link_type: int, ts: float, buf: bytes) -> Packet | None:
         protocol, flags = "udp", 0
     else:
         return None
+    payload = bytes(segment.data)
     return Packet(
         timestamp=datetime.fromtimestamp(ts, tz=timezone.utc),
         src_ip=addresses[0], dst_ip=addresses[1],
         src_port=segment.sport, dst_port=segment.dport,
-        protocol=protocol, size_bytes=len(buf), payload=bytes(segment.data), tcp_flags=flags,
+        protocol=protocol, size_bytes=len(buf), payload=payload, tcp_flags=flags,
+        carries_data=bool(payload) or _declared_data_length(ip, segment) > 0,
     )
 
 

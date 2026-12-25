@@ -13,7 +13,7 @@ hash) → RFC 3161 timestamp (PENDING + retry offline) → hash-chained custody 
 chain-head anchoring, persisted append-only in SQLite and driven by the CLI
 (`seal`, `analyze`, `verify`, `tamper-demo`, `retry-timestamps`). All four detectors
 done (DNS exfil, C2 beacon, port scan, JA3). The web page (`frontend/`) covers upload, findings, verification and the tamper test (#5). Test suite green
-(**467 passed**). Walkthrough: [`demo-script.md`](demo-script.md). Plan:
+(**470 passed**). Walkthrough: [`demo-script.md`](demo-script.md). Plan:
 [`plan.md`](plan.md) "Phase 3 — step plan". Forensic PDF with verification and custody done (#6, 2026-12-13). JA3 detector built (2026-12-13). Parser cleanup done (single pass, pcapng, IPv6). Detector evaluation and tuning done 2026-12-25 ([`evaluation.md`](evaluation.md)). Next: accept captures cut off mid-packet, Phase C improvements.
 
 ## Done so far
