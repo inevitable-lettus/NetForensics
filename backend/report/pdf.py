@@ -71,7 +71,7 @@ def _key_value_table(rows: list[tuple[str, object]], mono_keys: frozenset[str] =
     data = [
         [_text(key), _text(value, _MONO if key in mono_keys else _CELL)] for key, value in rows
     ]
-    table = Table(data, colWidths=[42 * mm, 128 * mm])
+    table = Table(data, colWidths=[42 * mm, 128 * mm], splitInRow=1)
     table.setStyle(_TABLE_STYLE)
     return table
 
@@ -126,7 +126,7 @@ def _verification_section(context: ReportContext) -> list:
     ])
     header = [_text("Check"), _text("Result"), _text("Evidence")]
     checks = Table([header, *(_check_row(check) for check in report.checks)],
-                   colWidths=[34 * mm, 20 * mm, 116 * mm], repeatRows=1)
+                   colWidths=[34 * mm, 20 * mm, 116 * mm], repeatRows=1, splitInRow=1)
     checks.setStyle(_HEADER_ROW_STYLE)
     return [heading, summary, Spacer(1, 2 * mm), checks]
 
@@ -171,7 +171,7 @@ def _custody_section(context: ReportContext) -> list:
         "characters here; the chain head is printed in full.", _STYLES["BodyText"])
     header = [_text(name) for name in ("#", "UTC time", "Event", "Detail", "Entry hash", "Prev hash")]
     table = Table([header, *(_custody_row(entry) for entry in context.custody)],
-                  colWidths=[9 * mm, 33 * mm, 18 * mm, 52 * mm, 29 * mm, 29 * mm], repeatRows=1)
+                  colWidths=[9 * mm, 33 * mm, 18 * mm, 52 * mm, 29 * mm, 29 * mm], repeatRows=1, splitInRow=1)
     table.setStyle(_HEADER_ROW_STYLE)
     return [heading, intro, Spacer(1, 2 * mm), _custody_summary(context), Spacer(1, 2 * mm), table]
 
@@ -200,6 +200,7 @@ def build_case_pdf(record: CaseRecord, context: ReportContext) -> bytes:
     )
     overview = _key_value_table([
         ("Case ID", record.case_id), ("Flows analysed", record.flow_count),
+        *([("Not analysed", record.capture_note)] if record.capture_note else []),
         ("Report generated (UTC)", context.generated_at.isoformat(timespec="seconds")),
     ])
     story: list = [

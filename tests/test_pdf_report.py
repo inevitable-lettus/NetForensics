@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import re
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 from pypdf import PdfReader
@@ -129,3 +130,15 @@ def test_report_never_claims_court_admissibility():
     text = _pdf_text(_record(), ReportContext(T0, INTACT, _chain(3))).lower()
     assert "court-admissible" not in text and "court admissible" not in text
     assert "designed toward admissibility" in text
+
+
+def test_a_value_longer_than_a_page_does_not_break_the_report():
+    """A hostile TLS server name can be over a thousand characters long."""
+    finding = Finding("ja3", "TLS client 10.0.0.5", "listed",
+                      {"destinations": ", ".join("a" * 1300 for _ in range(10))}, "evidence")
+    assert "evidence" in _pdf_text(_record((finding,)), ReportContext(T0))
+
+
+def test_report_says_when_the_capture_was_incomplete():
+    record = replace(_record(), capture_note="The capture file is incomplete.")
+    assert "The capture file is incomplete." in _pdf_text(record, ReportContext(T0))

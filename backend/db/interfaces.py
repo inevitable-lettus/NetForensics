@@ -12,7 +12,8 @@ without touching storage, and lets storage be swapped without touching the core.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Protocol
@@ -29,6 +30,15 @@ class CaseNotFoundError(LookupError):
     def __init__(self, case_id: str) -> None:
         super().__init__(f"no case with id {case_id}")
         self.case_id = case_id
+
+
+class DamagedRecordError(ValueError):
+    """A stored row cannot be read back. The store only ever writes readable rows, so the
+    database was edited or damaged."""
+
+    def __init__(self, case_id: str, what: str, cause: Exception) -> None:
+        super().__init__(f"the stored {what} record of case {case_id} cannot be read "
+                         f"({type(cause).__name__}: {cause}): the database was edited or damaged")
 
 
 class CaseExistsError(ValueError):
@@ -56,11 +66,22 @@ def validate_case_id(case_id: str) -> str:
     return case_id
 
 
+@dataclass(frozen=True)
+class CaseSnapshot:
+    """Everything stored about one case, read at one moment."""
+
+    record: CaseRecord
+    entries: tuple[CustodyEntry, ...]
+    anchors: tuple[ChainAnchor, ...]
+
+
 class CaseRepository(Protocol):
     """Write-once store of analysis results. No delete; the only update is a
     PENDING seal receiving its RFC 3161 token, once."""
 
-    def save(self, record: CaseRecord) -> None: ...
+    def save(self, record: CaseRecord, entries: Sequence[CustodyEntry] = ()) -> None:
+        """Store the case and its first custody entries together, or nothing at all."""
+        ...
 
     def load(self, case_id: str) -> CaseRecord: ...
 

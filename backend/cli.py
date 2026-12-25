@@ -34,7 +34,7 @@ from backend.evidence.timestamp import TokenVerifier, make_timestamper
 from backend.evidence.tsa_client import RetryOutcome, Timestamper, retry_all_pending
 from backend.case_report import build_stored_case_pdf
 from backend.case_verification import flip_one_byte, record_verification, verify_stored
-from backend.intake import seal_and_store, stage_and_validate
+from backend.intake import record_grant, seal_and_store, stage_and_validate
 from backend.models import (
     CaseRecord,
     CheckResult,
@@ -164,7 +164,8 @@ def cmd_analyze(args: argparse.Namespace, config: Config, timestamper: Timestamp
 
 def cmd_retry_timestamps(args: argparse.Namespace, config: Config,
                          timestamper: Timestamper | None, out: TextIO) -> int:
-    cases = Storage.open(config.evidence).cases
+    storage = Storage.open(config.evidence)
+    cases = storage.cases
     if timestamper is None:
         pending = cases.pending_timestamp_case_ids()
         print(f"{len(pending)} case(s) PENDING. {_NO_TIMESTAMPER}", file=out)
@@ -173,6 +174,8 @@ def cmd_retry_timestamps(args: argparse.Namespace, config: Config,
     for result in results:
         print(f"{result.case_id}  {result.outcome.value.upper():<15}  "
               f"attempts {result.attempts}  {result.detail}", file=out)
+        if result.outcome is RetryOutcome.GRANTED:
+            record_grant(storage, result.case_id, timestamper, config)
     counts = {outcome: sum(r.outcome is outcome for r in results) for outcome in RetryOutcome}
     print(f"{len(results)} case(s): {counts[RetryOutcome.GRANTED]} granted, "
           f"{counts[RetryOutcome.STILL_PENDING]} still pending, "
@@ -290,6 +293,7 @@ def _print_side_by_side(before: VerificationReport, after: VerificationReport,
 
 
 def _print_seal(record: CaseRecord, out: TextIO) -> None:
+    """The seal, then anything the analysis could not cover."""
     seal = record.seal
     print(f"Case       {record.case_id}", file=out)
     print(f"File       {seal.pcap_filename} ({seal.pcap_size_bytes} bytes)", file=out)
@@ -302,6 +306,8 @@ def _print_seal(record: CaseRecord, out: TextIO) -> None:
     else:
         print("Timestamp  PENDING (retry later: python -m backend.cli retry-timestamps)",
               file=out)
+    if record.capture_note:
+        print(f"Note       {record.capture_note}", file=out)
 
 
 def _utc(moment: datetime | None) -> str:
