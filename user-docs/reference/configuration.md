@@ -43,6 +43,12 @@ The detector values were set on 2026-12-25 from labelled captures; measured resu
 | `web_ports` | 80, 443 | Ports where an accepted but unused connection is ignored. |
 | `window_secs` | 60 | Sliding window length. |
 
+## JA3 fingerprinting
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `shared_with_clean_software` | two Tofsee entries | Listed fingerprints that clean machines also match. A finding for one is rated LOW. |
+
 ## Allowlists
 
 | Setting | Default | Effect |

@@ -10,7 +10,7 @@ carries the entity, the reason, the numbers and one sentence that ties them toge
 | `why` | text | The reason in plain language. |
 | `supporting_data` | key/value pairs | The measured values and the baselines or cutoffs they were compared with. |
 | `evidence` | text | One sentence built from the fields above; shown by `analyze`. |
-| `severity` | `info`, `low`, `medium`, `high` | In practice `medium` or `high`; see below. |
+| `severity` | `info`, `low`, `medium`, `high` | In practice `medium` or `high`, or `low` for two JA3 matches; see below. |
 
 There is no confidence score, by design.
 
@@ -38,6 +38,8 @@ Rules:
 | `dns_exfil` | Coded-names **or** all-names signal fired. | Both fired. |
 | `c2_beacon` | Timing is regular. | Also, at least 90% of connections are the same size. |
 | `port_scan` | Any one of the port, host or total cutoffs met. | Port and host cutoffs both met. |
+
+`ja3` is MEDIUM, or LOW for two listed fingerprints that clean machines share.
 
 Severity measures how much independent evidence agreed. It is not a probability of harm.
 

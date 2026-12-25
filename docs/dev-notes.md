@@ -42,7 +42,7 @@ own code or plain arithmetic.
 | TCP / UDP | TCP sets up a connection first (a "handshake"); UDP just sends. |
 | DNS | The internet's phone book: turns `example.com` into an IP address. |
 | Finding | One thing a detector reports, with the numbers that triggered it. |
-| Severity | `HIGH` or `MEDIUM` (`LOW`, `INFO` exist but are unused). A rule label, not a score. |
+| Severity | `HIGH` or `MEDIUM`; `LOW` only for two JA3 matches (section 13); `INFO` is unused. A rule label, not a score. |
 | Hash | Any data in, a fixed-length fingerprint out. Same input, same fingerprint; change one byte and it changes completely. |
 
 ---
@@ -533,7 +533,7 @@ String `771,4865-4866-49195,0-23-65281-10-11,29-23-24,0` has MD5
 **How it runs.** The flow parser reads the client's first data packet of each TCP flow
 as a possible ClientHello. The pipeline loads the list from `sample-pcaps/sslbl_ja3.cache`
 (`python scripts/fetch_sslbl.py` writes it; `--ja3-blocklist FILE` picks another). One
-MEDIUM finding per client IP and fingerprint. No list: JA3 is skipped, and the `analyze`
+finding per client IP and fingerprint. No list: JA3 is skipped, and the `analyze`
 custody entry says "JA3 not checked", so silence is never read as clean.
 
 **Demo.** The real list publishes only hashes, so no capture can be built to match it.
@@ -542,8 +542,13 @@ custody entry says "JA3 not checked", so silence is never read as clean.
 SYNTHETIC-DEMO. `analyze --ja3-blocklist sample-pcaps/synthetic-ja3-blocklist.cache` fires.
 
 **Decisions (2026-10-22).** Parse with `dpkt`, no `tshark`. Match against the abuse.ch
-SSLBL list as a local file; the detector never uses the network. Severity always `MEDIUM`;
+SSLBL list as a local file; the detector never uses the network. Severity `MEDIUM`;
 the evidence states the list's age, and the evidence layer records its hash and download date.
+
+**Changed 2026-12-25.** Two listed fingerprints, both named Tofsee, also match clean machines
+(`docs/evaluation.md`). They are now rated `LOW` and the evidence says why. They still show up,
+because real Tofsee uses them too. Example: `d7150af4514b868defb854db0f62a441` gives `LOW`;
+any other listed fingerprint gives `MEDIUM`. The two are set in `backend/config.py`.
 
 **Limits.**
 - The SSLBL JA3 list was last updated 2021-08-03 (under 100 entries) and its own site warns

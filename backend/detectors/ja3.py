@@ -2,9 +2,10 @@
 the abuse.ch SSLBL JA3 blocklist (docs/logic.md §4, dev-notes §13).
 
 Signal: an exact match of the flow's JA3 MD5 against a published list of malware
-fingerprints. One finding per (source, fingerprint). Severity is always MEDIUM: a
-match is a lead, not proof (programs can share a fingerprint, the list is old), and
-the evidence line says which list, how old, and its SHA-256.
+fingerprints. One finding per (source, fingerprint). Severity is MEDIUM: a match is a
+lead, not proof (programs can share a fingerprint, the list is old). It is LOW for the
+few listed fingerprints that also matched clean machines in our own tests. The evidence
+line says which list, how old, and its SHA-256.
 """
 
 from __future__ import annotations
@@ -30,6 +31,14 @@ def _group_matches(flows: Sequence[Flow], blocklist: Ja3Blocklist) -> dict[tuple
             continue
         groups.setdefault((flow.src_ip, tls.ja3), []).append(flow)
     return groups
+
+
+def _meaning(reason: str, shared: bool) -> str:
+    caveat = ("clean machines matched this same fingerprint in this tool's own tests, so on "
+              "its own it says little" if shared
+              else "this is a lead to check, not proof, since other programs can share a fingerprint")
+    return (f"the program opening these encrypted connections introduced itself exactly "
+            f"like software the list ties to {reason}; {caveat}")
 
 
 def _destinations(group: list[Flow]) -> list[str]:
@@ -62,6 +71,7 @@ class Ja3Detector(Detector):
         reason = blocklist.reason(ja3)
         updated = blocklist.last_updated or "unknown"
         destinations = _destinations(group)
+        shared = ja3 in self.config.tls_client.shared_with_clean_software
         evidence = evidence_sentence(
             f"TLS client {src_ip}, JA3 {ja3}",
             [Measurement(
@@ -69,9 +79,7 @@ class Ja3Detector(Detector):
                 context=(f"on JA3 blocklist {Path(blocklist.source).name} as '{reason}', "
                          f"list last updated {updated}, list SHA-256 {blocklist.sha256}"),
             )],
-            f"the program opening these encrypted connections introduced itself exactly "
-            f"like software the list ties to {reason}; this is a lead to check, not proof, "
-            f"since other programs can share a fingerprint",
+            _meaning(reason, shared),
         )
         return Finding(
             detector=self.name,
@@ -91,5 +99,5 @@ class Ja3Detector(Detector):
                 "blocklist_last_updated": updated,
             },
             evidence=evidence,
-            severity=Severity.MEDIUM,
+            severity=Severity.LOW if shared else Severity.MEDIUM,
         )

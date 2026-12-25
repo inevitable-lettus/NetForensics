@@ -59,6 +59,10 @@ JA3 raised a finding on **5 of 12** normal CTU captures and **11 of 188** ordina
 `1543a7c46633acf71e8401baccbd0568`, both listed as Tofsee. They probably belong to a TLS library
 that ordinary programs share. A JA3 match for either says little on its own.
 
+Both are now rated LOW, and the evidence says clean machines match them. On the CTU captures all
+5 normal matches became LOW, and so did 3 of the 4 malware ones; the fourth stays MEDIUM. The two
+entries were picked from this same data, so this is not an independent test.
+
 ## What was wrong
 
 - **C2 beacon** counted outside machines connecting in. Password-guessing bots keep perfect

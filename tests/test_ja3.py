@@ -67,6 +67,20 @@ def test_listed_fingerprint_fires_with_evidence():
     assert "not proof" in finding.evidence
 
 
+@pytest.mark.parametrize("ja3", CONFIG.tls_client.shared_with_clean_software)
+def test_fingerprint_shared_with_clean_software_is_low(ja3: str):
+    blocklist = parse_blocklist(CSV.replace(LISTED, ja3).replace("Dridex", "Tofsee"), "t.csv", "f" * 64)
+    [finding] = Ja3Detector(CONFIG, blocklist).run([tls_flow(ja3)])
+    assert finding.severity is Severity.LOW
+    assert "as 'Tofsee'" in finding.evidence
+    assert "clean machines matched this same fingerprint" in finding.evidence
+
+
+def test_shared_fingerprint_missing_from_the_list_does_not_fire():
+    shared = CONFIG.tls_client.shared_with_clean_software[0]
+    assert Ja3Detector(CONFIG, _blocklist()).run([tls_flow(shared)]) == []
+
+
 def test_unlisted_fingerprint_does_not_fire():
     assert Ja3Detector(CONFIG, _blocklist()).run([tls_flow("0" * 32)]) == []
 

@@ -159,7 +159,9 @@ Each is a transparent rule, not a model.
 - **Signal:** C2 clients typically do not randomise their handshakes, so a JA3 match to a
   known-malware fingerprint is valid.
 - **Threshold / baseline:** Exact match against the SSLBL feed (binary). One finding per
-  (source IP, JA3). Severity always MEDIUM: a match is a lead, not proof.
+  (source IP, JA3). Severity MEDIUM: a match is a lead, not proof. LOW for the listed
+  fingerprints in `Config.tls_client.shared_with_clean_software`, which also matched clean
+  machines in our tests ([`evaluation.md`](evaluation.md)); the evidence says so.
 - **Mechanism (built 2026-12-13):** the initiator's first non-empty TCP payload in each
   flow is parsed as a ClientHello (`backend/parse/tls_client_hello.py`, dpkt only, no
   tshark). JA3 = MD5 of `version,ciphers,extensions,curves,point_formats` (decimal, wire

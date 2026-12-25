@@ -71,6 +71,12 @@ class TlsClientConfig:
     sslbl_cache_path: str = "sample-pcaps/sslbl_ja3.cache"
     sslbl_url: str = "https://sslbl.abuse.ch/blacklist/ja3_fingerprints.csv"
     sslbl_max_bytes: int = 1024 * 1024  # the real list is ~8 KB; refuse anything huge
+    # Listed fingerprints (both "Tofsee") that also matched clean machines in our own
+    # tests (docs/evaluation.md). They still raise a finding, rated LOW.
+    shared_with_clean_software: tuple[str, ...] = (
+        "d7150af4514b868defb854db0f62a441",
+        "1543a7c46633acf71e8401baccbd0568",
+    )
 
 
 # --------------------------------------------------------------------------- #

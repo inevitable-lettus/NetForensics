@@ -61,8 +61,9 @@ program. Nothing is decrypted.
   GREASE filler values removed.
 - **Fires when:** the JA3 is on the local copy of the abuse.ch SSLBL JA3 list
   (`python scripts/fetch_sslbl.py` downloads it; `--ja3-blocklist FILE` picks another).
-- **Severity:** always MEDIUM. A match is a lead, not proof: programs can share a
-  fingerprint, and the list was last updated 2021-08-03.
+- **Severity:** MEDIUM. A match is a lead, not proof: programs can share a
+  fingerprint, and the list was last updated 2021-08-03. Two listed fingerprints also
+  matched clean machines in testing; those are rated LOW and the evidence says so.
 - **No list, no check.** Without the file JA3 is skipped, and the case's custody log
   says so.
 
