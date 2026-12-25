@@ -13,8 +13,8 @@ hash) → RFC 3161 timestamp (PENDING + retry offline) → hash-chained custody 
 chain-head anchoring, persisted append-only in SQLite and driven by the CLI
 (`seal`, `analyze`, `verify`, `tamper-demo`, `retry-timestamps`). All four detectors
 done (DNS exfil, C2 beacon, port scan, JA3). The web page (`frontend/`) covers upload, findings, verification and the tamper test (#5). Test suite green
-(**470 passed**). Walkthrough: [`demo-script.md`](demo-script.md). Plan:
-[`plan.md`](plan.md) "Phase 3 — step plan". Forensic PDF with verification and custody done (#6, 2026-12-13). JA3 detector built (2026-12-13). Parser cleanup done (single pass, pcapng, IPv6). Detector evaluation and tuning done 2026-12-25 ([`evaluation.md`](evaluation.md)). Next: accept captures cut off mid-packet, Phase C improvements.
+(**536 passed**). Walkthrough: [`demo-script.md`](demo-script.md). Plan:
+[`plan.md`](plan.md) "Phase 3 — step plan". Forensic PDF with verification and custody done (#6, 2026-12-13). JA3 detector built (2026-12-13). Parser cleanup done (single pass, pcapng, IPv6). Detector evaluation and tuning done 2026-12-25 ([`evaluation.md`](evaluation.md)). Parser and evidence-layer bug fixes done 2026-12-25 (cut-off captures, retried connections, findings bound to the chain). Next: Phase C improvements.
 
 ## Done so far
 
@@ -180,11 +180,21 @@ language, no code) → user researches + writes it → user asks for help only i
 | 7 | **Detector threshold values untuned** | `subdomain_length` 30, `query_rate` 50 per 60s, C2 `min_connections` 10 and max CV 0.1, port-scan 100 ports / 10 hosts / 10s are all marked PROPOSED in `backend/config.py`. Only the 2.5 / 4.2 entropy baselines come from the source proposal. | RESOLVED 2026-12-25: rules reworked and cutoffs set from real captures, see [`evaluation.md`](evaluation.md). |
 | 8 | **Cross-detector overlap** | A perfectly paced synthetic scan has near-zero CV and also trips the C2 beacon detector. Real behaviour of the rule, but it can confuse demo pcaps. | RESOLVED 2026-12-25: a pair with more than 10 refused or ignored ports is left to the port-scan detector. |
 | 9 | **Adaptive C2 evades CV check** | Operator-tunable jitter can push CV above 0.1 on purpose. Limit is now about ±25% jitter; same-size connections raise severity to HIGH. | ACCEPTED limitation; stated in `logic.md` section 2. |
-| 10 | **Parser coverage and cost** | `flow_parser` handled Ethernet/IPv4 only and DNS + flows were two passes. | RESOLVED 2026-12-13: one read (`parse/capture.py` + `capture_parser.py`), pcap and pcapng, Ethernet/SLL/raw IP, IPv4 and IPv6. Still no UDP idle timeout; pcapng uses the first interface's link type. |
+| 10 | **Parser coverage and cost** | `flow_parser` handled Ethernet/IPv4 only and DNS + flows were two passes. | RESOLVED 2026-12-13: one read (`parse/capture.py` + `capture_parser.py`), pcap and pcapng, Ethernet/SLL/raw IP, IPv4 and IPv6. Still no UDP idle timeout. |
 | 11 | **Interim JSON case store** | `CaseStore` keeps one JSON file per case until the SQLite append-only store (Phase 3 step 6); no tamper-evidence there yet. | RESOLVED by step 6 (PR #13): SQLite append-only tables + triggers; tamper-evidence itself comes from the custody chain (#10) + anchoring (#12). |
 | 12 | **Stale README status** | README listed the upload API, orchestrator, PDF and frontend as unbuilt and said 60 tests; suite is 92. | RESOLVED (#8): README status, layout and run instructions match `main`. |
-| 13 | **Evaluation breadth** | 18 of 30 CTU malware captures raise no behaviour finding; two shared JA3 entries match clean hosts (rated LOW since 2026-12-25); a capture cut off mid-packet is rejected. | OPEN |
+| 13 | **Evaluation breadth** | 14 of 31 CTU malware captures raise no behaviour finding; two shared JA3 entries match clean hosts (rated LOW since 2026-12-25). All evaluation splits have now been seen, so any threshold change needs fresh captures. | OPEN |
 
+- **2026-12-25 (cont.)** — **Bug fixes after the evaluation.** Parser: `parse/capture_file.py`
+  replaces dpkt's file readers (cut-off, damaged, nanosecond and multi-interface files; the
+  case carries `capture_note`); a SYN retry stays in its flow; replies seen first no longer
+  reverse a flow; flow sizes use the network length. CTU malware with a finding 12 -> 17 of 31,
+  normal false alarms 1 -> 0 of 12, no finding changed on 204 CIC captures; no cutoff touched.
+  Evidence: `findings_record` check (findings hashed into the `analyze` entry), `timestamp`
+  custody entry on every grant, case and first entries stored in one transaction, verification
+  reads one snapshot, unreadable rows are ALTERED. Web page: stale verdicts and late replies.
+  Left alone on purpose: the three "lost" port scans are not scans; reverse IPv6 lookups
+  (`ip6.arpa`) can fire `dns_exfil` (known limitation).
 - **2026-12-25** — **Detector evaluation and tuning.** 204 real CIC-IDS2018 host captures plus
   lab nmap and DNS-tunnel runs. Findings on 66 untouched ordinary hosts: 1,092 before, 0
   after; the botnet was found on 0 of 10 hosts before, 10 of 10 after. Changes: C2 ignores inbound

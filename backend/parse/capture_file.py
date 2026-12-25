@@ -233,10 +233,11 @@ class CaptureFile:
         parts = []
         if self._damage is not None:
             size = os.fstat(self._fh.fileno()).st_size
+            percent = self._bytes_read * 1000 // size / 10  # rounded down: never "100%"
             parts.append(f"The capture file is incomplete or damaged: after {self._complete} "
                          f"complete packets, {self._damage}. Only the packets before that "
                          f"point were analysed: {self._bytes_read} of the file's {size} bytes "
-                         f"({self._bytes_read / size:.1%}).")
+                         f"({percent}%).")
         if self._unreadable:
             parts.append(f"{self._unreadable} of {self._complete} packets were not analysed: "
                          "they come from a network interface of a type this tool cannot read.")

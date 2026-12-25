@@ -70,7 +70,7 @@ def test_stray_bytes_after_the_last_packet_are_reported(tmp_path: Path):
     parsed = _parse(tmp_path, _pcap(tmp_path) + b"\x00" * 5)
     assert len(parsed.flows) == 5
     assert "5 of 16 bytes present" in parsed.capture_note
-    assert "374 of the file's 379 bytes (98.7%)" in parsed.capture_note
+    assert "374 of the file's 379 bytes (98.6%)" in parsed.capture_note
 
 
 def test_an_impossible_packet_length_stops_the_read(tmp_path: Path):
