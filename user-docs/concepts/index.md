@@ -28,8 +28,8 @@ the case still matches.
 
 ## Why no machine learning
 
-"The model flagged it" does not survive a follow-up question. "This subdomain has entropy
-4.2 where ordinary names sit near 2.5" does. Every detector is a transparent rule: Shannon
+"The model flagged it" does not survive a follow-up question. "This host asked for 12 different
+random-looking names in a minute; the cutoff is 10" does. Every detector is a transparent rule: Shannon
 entropy, timing statistics, fan-out counts. The tradeoff is deliberate: explainability over
 sophistication.
 

@@ -60,7 +60,7 @@ Actively built in public increments, not finished. Current state:
 **Done**
 - Shared data models, detector interface, and single-source config
   (`backend/models.py`, `backend/detectors/base.py`, `backend/config.py`)
-- Three of four detectors: DNS exfiltration (+ dpkt DNS parser), C2 beaconing, port scan
+- Detectors: DNS exfiltration (+ dpkt DNS parser), C2 beaconing, port scan
 - Generic flow parser, upload validation, and the analysis pipeline
   (`backend/parse/flow_parser.py`, `backend/ingest/`, `backend/pipeline.py`)
 - Dual-hash pcap seal: BLAKE3 + SHA-256 in one streaming pass (`backend/evidence/seal.py`)
@@ -75,7 +75,9 @@ Actively built in public increments, not finished. Current state:
 - FastAPI upload/case/report API and forensic PDF (seal, verification, findings, custody) (`backend/api/`, `backend/report/`)
 - Web page (`frontend/`, React + TypeScript): upload a capture, see its seal and
   findings, verify the case (all five checks) and run the tamper test on a throwaway copy
-- 422 passing tests across all of the above (live-network tests are opt-in)
+- 464 passing tests across all of the above (live-network tests are opt-in)
+- Detector evaluation on real captures, with false-alarm rates and known misses
+  ([`docs/evaluation.md`](docs/evaluation.md))
 
 - JA3 fingerprinting against a local copy of the abuse.ch SSLBL list
   (`backend/detectors/ja3.py`; `python scripts/fetch_sslbl.py` fetches the list)

@@ -37,8 +37,8 @@ Flows      1
 Findings   1
 
 [HIGH] dns_exfil: DNS parent domain exfil.example
-  Why       Subdomain randomness exceeds the benign DNS baseline, ...
-  Evidence  DNS parent domain 'exfil.example', longest subdomain '5kncyj8u...': Shannon entropy 4.80 bits/char (cutoff: at least 4.2 bits/char, met; benign baseline about 2.5); subdomain length 40 chars (cutoff: at least 30 chars, met); query rate 121.0 queries per 60 s (cutoff: at least 50 queries per 60 s, met; ...). Meaning: ...
+  Why       One host asked for many different long or random names under one parent domain in a short time — the signature of data encoded into DNS queries.
+  Evidence  Host 10.0.0.5, DNS parent domain 'exfil.example', longest subdomain '5kncyj8u64vktreawrolb6oh6v05ik8jpwxpn7xu', busiest 60 s window: different coded-looking names 120 (cutoff: at least 10, met; at least 30 chars long and 3.5 bits/char random; ordinary names about 2.8); different names of any kind 120 (cutoff: at least 30, met; 120 queries in the whole capture); longest subdomain length 40 chars (cutoff: at least 30 chars, met; randomness 4.53 bits/char). Meaning: the host kept asking for new, long names under one domain, as when data is smuggled out encoded in DNS queries; ordinary use repeats a few short names.
 ```
 
 What to point out: the BLAKE3 and SHA-256 lines are the seal; the finding states its
@@ -103,7 +103,7 @@ is `INTACT`.
 | Capture | Expected |
 |---|---|
 | `synthetic-benign.pcap` | 0 findings |
-| `synthetic-c2-beacon.pcap` | `c2_beacon` MEDIUM (20 connections, gaps of 60 s +/- 1 s) |
+| `synthetic-c2-beacon.pcap` | `c2_beacon` HIGH (20 connections, gaps of 60 s +/- 1 s) |
 | `synthetic-port-scan.pcap` | `port_scan` MEDIUM (200 ports in about 5 s) |
 
 Real captures are listed in [`../sample-pcaps/README.md`](../sample-pcaps/README.md).

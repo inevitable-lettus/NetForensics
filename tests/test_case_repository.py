@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from backend.config import CONFIG
 from backend.db.case_repository import SqliteCaseRepository
 from backend.db.interfaces import CaseExistsError, CaseNotFoundError, SealUpdateError
 from backend.models import CaseRecord, TimestampStatus
@@ -20,7 +21,7 @@ TSA = "https://freetsa.org/tsr"
 def _record(tmp_path: Path, case_id: str = "a" * 32) -> CaseRecord:
     packets = [
         (1_700_000_000.0 + i * 60, syn_frame("10.0.0.5", "203.0.113.7", 40000 + i, 443))
-        for i in range(12)
+        for i in range(CONFIG.c2_beacon.min_connections)
     ]
     return analyze_pcap(case_id, str(write_timed_pcap(tmp_path / "b.pcap", packets)))
 

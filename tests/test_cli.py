@@ -26,7 +26,7 @@ GEN_TIME = datetime(2026, 10, 20, 9, 0, tzinfo=timezone.utc)
 def _beacon_pcap(tmp_path: Path) -> Path:
     packets = [
         (1_700_000_000.0 + i * 60, syn_frame("10.0.0.5", "203.0.113.7", 40000 + i, 443))
-        for i in range(12)
+        for i in range(CONFIG.c2_beacon.min_connections)
     ]
     return write_timed_pcap(tmp_path / "beacon.pcap", packets)
 
@@ -67,7 +67,7 @@ def test_analyze_prints_each_finding_with_its_evidence(tmp_path: Path):
     code, output = _run(tmp_path / "store", "analyze", str(_beacon_pcap(tmp_path)))
     assert code == EXIT_OK
     assert "Findings   1" in output
-    assert "[MEDIUM] c2_beacon: 10.0.0.5 -> 203.0.113.7" in output
+    assert "[HIGH] c2_beacon: 10.0.0.5 -> 203.0.113.7" in output
     assert re.search(r"^  Evidence  .+", output, re.M)
 
 

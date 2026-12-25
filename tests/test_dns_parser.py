@@ -7,6 +7,7 @@ from pathlib import Path
 
 import dpkt
 
+from backend.config import CONFIG
 from backend.detectors.dns_exfil import DnsExfilDetector
 from backend.parse.dns_parser import (
     _query_names,
@@ -57,9 +58,8 @@ def test_split_domain_trailing_dot_and_case():
     assert _split_domain("A8F3.Evil.Example.Com.") == ("example.com", "a8f3.evil")
 
 
-def test_split_domain_known_limitation_multi_part_tld():
-    # Documented limitation: naive heuristic gives "co.uk", not "foo.co.uk".
-    assert _split_domain("bar.foo.co.uk") == ("co.uk", "bar.foo")
+def test_split_domain_country_registry_suffix_keeps_the_owner_label():
+    assert _split_domain("bar.foo.co.uk") == ("foo.co.uk", "bar")
 
 
 def test_iter_dns_queries_extracts_query(tmp_pcap: Path):
@@ -135,8 +135,9 @@ def test_build_dns_flow_computes_entropy_and_length_from_subdomains():
     assert flow.end_time == t1
     assert flow.features.dns.parent_domain == "evil.com"
     assert flow.features.dns.query_count == 2
-    assert flow.features.dns.max_subdomain_length == 4
-    assert flow.features.dns.subdomains == ("ab", "abcd")
+    names = flow.features.dns.names
+    assert [(n.timestamp, n.text, n.length) for n in names] == [(t0, "ab", 2), (t1, "abcd", 4)]
+    assert [n.entropy for n in names] == [1.0, 2.0]
 
 
 def test_build_dns_flow_apex_only_queries_have_zero_entropy_and_length():
@@ -144,9 +145,7 @@ def test_build_dns_flow_apex_only_queries_have_zero_entropy_and_length():
     entries = [(t0, "8.8.8.8", "")]
     flow = _build_dns_flow("10.0.0.5", "example.com", entries)
     assert flow.features.dns.query_count == 1
-    assert flow.features.dns.max_subdomain_entropy == 0.0
-    assert flow.features.dns.max_subdomain_length == 0
-    assert flow.features.dns.subdomains == ()
+    assert flow.features.dns.names == ()  # nothing to measure
 
 
 def test_parse_dns_flows_end_to_end(tmp_pcap: Path):
@@ -191,7 +190,7 @@ def test_parse_dns_flows_survives_non_utf8_label(tmp_pcap: Path):
     (flow,) = parse_dns_flows(str(tmp_pcap))
     assert flow.features.dns.parent_domain == "evil.com"
     assert flow.features.dns.query_count == 2
-    assert "j\\xe4germeister.t1" in flow.features.dns.subdomains
+    assert "j\\xe4germeister.t1" in [n.text for n in flow.features.dns.names]
 
 
 # Issue #32: entropy and length are measured on the raw label bytes, not on the
@@ -208,16 +207,24 @@ def _dense_binary_packet() -> bytes:
 def test_non_text_label_is_measured_on_raw_bytes(tmp_pcap: Path):
     write_minimal_pcap(tmp_pcap, [_dense_binary_packet()])
     (flow,) = parse_dns_flows(str(tmp_pcap))
-    dns = flow.features.dns
-    assert dns.max_subdomain_length == 32  # not 128 escaped characters
-    assert math.isclose(dns.max_subdomain_entropy, 5.0)  # log2(32); escaped text scores about 3.1
-    assert dns.subdomains == (_DENSE_LABEL.decode("utf-8", "backslashreplace"),)
-    assert dns.longest_subdomain == dns.subdomains[0]  # evidence still prints escapes
+    (name,) = flow.features.dns.names
+    assert name.length == 32  # not 128 escaped characters
+    assert math.isclose(name.entropy, 5.0)  # log2(32); escaped text scores about 3.1
+    assert name.text == _DENSE_LABEL.decode("utf-8", "backslashreplace")  # evidence prints escapes
+
+
+def _dense_binary_tunnel() -> list[bytes]:
+    """Enough different dense binary names to reach the cutoff: rotations of one label."""
+    packets = []
+    for i in range(CONFIG.dns_exfil.coded_names_threshold):
+        label = _DENSE_LABEL[i:] + _DENSE_LABEL[:i]
+        packets.append(_dense_binary_packet().replace(_DENSE_LABEL, label))
+    return packets
 
 
 def test_dense_binary_tunnel_label_is_detected(tmp_pcap: Path, config):
-    # Escaped, this label scored about 3.1 bits and slipped under the 4.2 cutoff.
-    write_minimal_pcap(tmp_pcap, [_dense_binary_packet()])
+    # Escaped, this label scores about 3.1 bits and slips under the entropy cutoff.
+    write_minimal_pcap(tmp_pcap, _dense_binary_tunnel())
     findings = DnsExfilDetector(config).run(parse_dns_flows(str(tmp_pcap)))
     assert len(findings) == 1
     assert "subdomain length 32 chars" in findings[0].evidence  # raw bytes, not 128 escaped characters
@@ -227,16 +234,17 @@ def test_dense_binary_tunnel_label_is_detected(tmp_pcap: Path, config):
 def test_plain_text_labels_measure_the_same_as_before(tmp_pcap: Path):
     write_minimal_pcap(tmp_pcap, [_dns_query_packet("abcd.evil.com")])
     (flow,) = parse_dns_flows(str(tmp_pcap))
-    assert flow.features.dns.max_subdomain_length == 4
-    assert math.isclose(flow.features.dns.max_subdomain_entropy, 2.0)
+    (name,) = flow.features.dns.names
+    assert name.length == 4
+    assert math.isclose(name.entropy, 2.0)
 
 
 def test_bad_byte_in_the_parent_domain_stays_storable(tmp_pcap: Path, config):
     # The parent (last two labels) holds a non-UTF-8 byte too. It must reach the flow,
     # the finding and SQLite as printable text, not as a lone surrogate.
-    frame = _dense_binary_packet()
-    assert frame.count(b"\x03com") == 1
-    write_minimal_pcap(tmp_pcap, [frame.replace(b"\x03com", b"\x03c\xe4m")])
+    frames = _dense_binary_tunnel()
+    assert all(frame.count(b"\x03com") == 1 for frame in frames)
+    write_minimal_pcap(tmp_pcap, [f.replace(b"\x03com", b"\x03c\xe4m") for f in frames])
     (flow,) = parse_dns_flows(str(tmp_pcap))
     assert flow.features.dns.parent_domain == "evil.c\\xe4m"
     (finding,) = DnsExfilDetector(config).run([flow])

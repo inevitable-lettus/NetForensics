@@ -7,7 +7,7 @@ from collections.abc import Sequence
 
 import pytest
 
-from backend.config import Config
+from backend.config import CONFIG, Config
 from backend.detectors.base import Detector
 from backend.models import Finding, Flow, Severity
 from tests.fixtures.pcap_builder import make_flow
@@ -48,4 +48,4 @@ def test_detector_reads_thresholds_from_config() -> None:
     custom = Config()
     detector = _NoopDetector(custom)
     # Detectors must source thresholds from config, never hard-code them.
-    assert detector.config.dns_exfil.entropy_threshold == 4.2
+    assert detector.config.dns_exfil.entropy_threshold == CONFIG.dns_exfil.entropy_threshold

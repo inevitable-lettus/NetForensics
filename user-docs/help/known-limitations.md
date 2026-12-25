@@ -7,12 +7,15 @@ them is part of the design.
 
 | Limitation | Detail |
 |---|---|
-| **Short encoded DNS labels are missed.** | Entropy per character is capped by the label length. A label must have about 19 characters to reach the 4.2 cutoff at all ([why](../design/worked-math.md#shannon-entropy)). A tunnel that uses short labels can pass unnoticed. |
-| **Adaptive beacons evade the timing rule.** | An operator who adds random delay pushes the coefficient of variation above 0.1 ([worked example](../design/worked-math.md#jitter-large-enough-to-evade)). The rule catches the common case, not an adversary who knows it. |
-| **A perfectly paced scan also looks like a beacon.** | Evenly spaced probes have a CV near 0, so `c2_beacon` may fire as well as `port_scan`. It is a true property of the rule, and can confuse a demo capture. |
-| **Legitimate regularity looks like a beacon.** | Heartbeats and keep-alives are regular on purpose. The beacon allowlist and the multicast skip cover the known cases; others will need a human. |
-| **Content networks look like tunnels.** | Long random-looking host names exist legitimately. Four parent domains are allowlisted; expect more false positives elsewhere. |
-| **Thresholds are untuned.** | Most cutoffs are *proposed* starting values, [listed here](../reference/configuration.md). |
+| **Slow DNS tunnels are missed.** | Fewer than 10 coded names and fewer than 30 names of any kind in every minute raises nothing. Names under 30 characters never count as coded. |
+| **Jittered beacons are missed.** | Random delay beyond about ±25% of the interval pushes the coefficient of variation above 0.15 ([worked example](../design/worked-math.md#jitter-large-enough-to-evade)). |
+| **Legitimate polling looks like a beacon.** | Software that calls a server on a timer fires `c2_beacon`. Check who owns the destination. |
+| **Public-address hosts.** | Inbound connections are ignored only when they go from a public to a private address. A host with its own public address still gets them judged. |
+| **One-direction captures mislead the port scan.** | If replies were not captured, every connection looks refused or ignored. |
+| **Accepted sweeps are missed.** | A sweep where nearly every target accepts is not counted. |
+| **Content networks can look like tunnels.** | Many long random-looking names exist legitimately. Four parent domains are allowlisted. |
+| **Cutoffs are tuned on limited data.** | See `docs/evaluation.md` and [Configuration](../reference/configuration.md). |
+
 | **Encrypted traffic is opaque.** | Only metadata is analysed. Payloads are never read. |
 | **JA3 is a lead, not proof.** | The SSLBL list is from 2021 and programs can share a fingerprint. Browsers shuffle their extensions, so their JA3 varies; only exact list matches are reported. |
 

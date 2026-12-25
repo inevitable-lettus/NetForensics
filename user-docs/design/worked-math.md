@@ -1,6 +1,6 @@
 # Worked math
 
-The two statistics the detectors use, by hand, so you can check any finding yourself.
+The statistics and counts the detectors use, by hand, so you can check any finding yourself.
 
 ## Shannon entropy
 
@@ -20,14 +20,18 @@ H = -( p1·log2(p1) + p2·log2(p2) + ... )        bits per character
 
 Entropy never exceeds `log2(number of distinct characters)`, and so never exceeds
 `log2(length)`. Encoded or random data uses many characters about equally, so it sits near that
-ceiling; ordinary words repeat letters and sit lower (the baseline here is 2.5).
+ceiling; ordinary words repeat letters and sit lower (the baseline here is 2.8).
 
-**Why a long subdomain is needed.** The cutoff is 4.2 bits. `2^4.2 = 18.4`, so a string needs at
-least 19 distinct characters, and therefore at least 19 characters, to reach it at all. A
-short encoded label can never trip the entropy cutoff. That is a known gap, listed in
-[Known limitations](../help/known-limitations.md).
+**Why the cutoff is 3.5.** Hex uses 16 symbols, so it can never exceed `log2(16) = 4.0`
+(`0123456789abcdef` scores exactly 4.0). A real dnscat2 name,
+`147901b8d3df9cc46c59d600078b3316ce` (34 characters), scores 3.682.
 
-The detector takes the **highest** entropy among the subdomains under one parent domain.
+## Counting DNS names
+
+One random-looking name is weak evidence. The detector counts *different* names for one host
+and parent domain in any 60-second window. The `dns-dnscat2.pcap` capture has 12 different
+coded names (at least 30 characters and 3.5 bits), which meets the cutoff of 10; its 12 names
+of any kind miss the cutoff of 30, so the finding is MEDIUM.
 
 ## Coefficient of variation (beaconing)
 
@@ -42,40 +46,37 @@ behaviour, not all of it.
 
 ### A beacon with jitter that still fires
 
-Gaps in seconds: `60, 63, 57, 66, 54, 61, 59, 64, 56` (nine gaps, ten connections).
+Twenty connections; the 19 gaps in seconds are `60, 63, 57, 66, 54, 61, 59, 64, 56` twice,
+then `60`.
 
-- Mean: `540 / 9 = 60`
-- Deviations from the mean: `0, 3, -3, 6, -6, 1, -1, 4, -4`
-- Sum of squares: `0 + 9 + 9 + 36 + 36 + 1 + 1 + 16 + 16 = 124`
-- Sample variance: `124 / 8 = 15.5`, standard deviation `3.94`
-- **CV = 3.94 / 60 = 0.066**, below 0.1: fires.
+- Mean: `1140 / 19 = 60`
+- Sum of squared deviations from the mean: `248`
+- Sample variance: `248 / 18 = 13.78`, standard deviation `3.71`
+- **CV = 3.71 / 60 = 0.062**, below 0.15: fires.
 
 ### Jitter large enough to evade
 
-Gaps: `42, 78, 51, 66, 45, 72, 58, 63, 84, 55`.
+Gaps: `42, 78, 51, 66, 45, 72, 58, 63, 84, 55`, then the first nine again (19 gaps).
 
-- Mean: `614 / 10 = 61.4`
-- Sum of squared deviations: `1728.4`
-- Sample variance: `1728.4 / 9 = 192.0`, standard deviation `13.86`
-- **CV = 13.86 / 61.4 = 0.226**, above 0.1: does not fire.
+- Mean: `1173 / 19 = 61.74`
+- Sample variance `189.6`, standard deviation `13.77`
+- **CV = 13.77 / 61.74 = 0.223**, above 0.15: does not fire.
 
-The same average gap, a different spread. An operator who adds enough random delay beats this
-rule; the evidence sentence prints the exact CV so a person can still judge borderline cases.
+For random delay spread evenly over ±j, CV = j / √3: ±25% gives 0.144 (fires) and ±30% gives
+0.173 (missed).
+
+### Two repeating gaps
+
+99 gaps alternating 0.5 s and 2 s have CV 0.607, far above 0.15. But all of them sit at one of
+two lengths (at least 90% is needed), both are at least 0.25 s, and there are 100
+connections, so the pair is flagged.
 
 ## Port-scan fan-out
 
-Order the source's connections by time. Slide a 10-second window across them and, at each
-position, count distinct destination ports and distinct destination hosts. The two maxima are
-kept separately: one window may have the most ports and another the most hosts. A finding
-needs the port maximum at or above 100 or the host maximum at or above 10.
+Keep only connections that were refused, ignored or left unused. Slide a 60-second window and count the
+different ports tried on each single host, and the different hosts tried on each single port.
+A finding needs either count to reach 20, or 50 different host-and-port pairs in total.
 
-## DNS query rate
+Attempts on one host at 0 s (port 22), 20 s (port 80) and 70 s (port 8080): at 70 s the first
+has left the window, so the peak is 2 ports.
 
-```text
-rate = queries / duration of the flow in seconds × 60
-```
-
-The sample capture's 120 queries span 59.5 seconds, so the rate is `120 / 59.5 × 60 = 121.0`
-queries per 60 s, which is what the evidence sentence in the [quick start](../getting-started/quick-start.md)
-shows ("scaled to a 60 s window from 120 queries in total"). A flow of zero duration, such as a
-single packet, uses the raw count.

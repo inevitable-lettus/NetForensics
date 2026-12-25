@@ -35,6 +35,8 @@ class _OpenFlow:
     last_timestamp: datetime
     packet_count: int = 0
     byte_count: int = 0
+    answered: bool = False
+    replied_with_data: bool = False
     tls: TlsFeatures | None = None
     client_payload_seen: bool = False
 
@@ -42,7 +44,11 @@ class _OpenFlow:
         self.last_timestamp = max(self.last_timestamp, packet.timestamp)
         self.packet_count += 1
         self.byte_count += packet.size_bytes
-        if packet.payload and not self.client_payload_seen and self._from_initiator(packet):
+        if not self._from_initiator(packet):
+            self.replied_with_data = self.replied_with_data or packet.carries_data
+            self.answered = (self.answered or packet.accepts_connection
+                             or self.replied_with_data)
+        elif packet.payload and not self.client_payload_seen:
             self.client_payload_seen = True
             self.tls = _tls_features(packet.payload)
 
@@ -83,7 +89,8 @@ def _to_flow(open_flow: _OpenFlow) -> Flow:
         end_time=open_flow.last_timestamp,
         features=Features(
             packet_count=open_flow.packet_count, byte_count=open_flow.byte_count,
-            tls=open_flow.tls,
+            answered=open_flow.answered,
+            replied_with_data=open_flow.replied_with_data, tls=open_flow.tls,
         ),
     )
 

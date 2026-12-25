@@ -41,13 +41,14 @@ So a finding is reproducible from the capture and the program alone. Thresholds 
 
 ## It found nothing. Is the capture clean?
 
-No. `Findings 0` means these three rules did not fire. They look for data in DNS names,
-regular timing, and wide scans, in plain-text metadata. See [Limits](../reference/limits.md).
+No. `Findings 0` means these three rules did not fire. They look for many coded DNS names,
+regular timing, and fruitless probes, in plain-text metadata. See [Limits](../reference/limits.md).
 
 ## It flagged something harmless. Why?
 
 See [Known limitations](known-limitations.md). Content-delivery networks, software updaters and
-discovery protocols look like attacks to a rule that only sees randomness and timing.
+programs polling a server look like attacks to a rule that only sees names, timing and
+refused connections.
 
 ## Can I use a pcapng file?
 

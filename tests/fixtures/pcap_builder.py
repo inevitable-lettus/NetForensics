@@ -14,7 +14,8 @@ import struct
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from backend.models import DnsFeatures, Features, Flow, TlsFeatures
+from backend.models import DnsFeatures, DnsName, Features, Flow, TlsFeatures
+from backend.parse.entropy import shannon_entropy
 
 # libpcap global header: magic, version 2.4, no tz/sigfigs, 65535 snaplen,
 # linktype 1 = Ethernet.
@@ -60,18 +61,22 @@ def make_flow(
     )
 
 
-def dns_flow(parent: str, subdomains: list[str], entropy: float, query_count: int) -> Flow:
-    """A UDP/53 flow carrying DNS features — for the DNS-exfil detector test."""
+def dns_flow(parent: str, names: list[str], query_count: int | None = None,
+             gap_secs: float = 0.1) -> Flow:
+    """A UDP/53 flow carrying DNS features — for the DNS-exfil detector test. `names` are
+    the subdomains in query order, `gap_secs` apart; length and entropy are measured
+    from the real strings, as the parser does."""
+    start = datetime(2026, 1, 1, 12, 0, 0)
+    measured = tuple(
+        DnsName(start + timedelta(seconds=i * gap_secs), text, len(text.encode()),
+                shannon_entropy(text.encode()))
+        for i, text in enumerate(names)
+    )
+    count = len(names) if query_count is None else query_count
     feats = Features(
-        packet_count=query_count,
-        byte_count=query_count * 80,
-        dns=DnsFeatures(
-            parent_domain=parent,
-            subdomains=tuple(subdomains),
-            query_count=query_count,
-            max_subdomain_entropy=entropy,
-            max_subdomain_length=max((len(s) for s in subdomains), default=0),
-        ),
+        packet_count=count,
+        byte_count=count * 80,
+        dns=DnsFeatures(parent_domain=parent, names=measured, query_count=count),
     )
     return make_flow(dst_port=53, protocol="udp", features=feats)
 

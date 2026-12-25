@@ -9,6 +9,10 @@ tags: [netforensics, python, detectors, dns, learning]
 
 # DNS Exfil Detector — Concepts & Python Syntax
 
+> [!warning] Historical (2026-08-20)
+> These notes describe the first version of the detector (4.2 entropy cutoff, query rate). It
+> has since been rewritten. See `docs/logic.md` §1 and `docs/dev-notes.md` section 3.
+
 Working notes for writing `backend/detectors/dns_exfil.py`.
 Design source: `docs/logic.md` §1. Contract: `backend/detectors/base.py`.
 

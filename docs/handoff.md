@@ -13,8 +13,8 @@ hash) → RFC 3161 timestamp (PENDING + retry offline) → hash-chained custody 
 chain-head anchoring, persisted append-only in SQLite and driven by the CLI
 (`seal`, `analyze`, `verify`, `tamper-demo`, `retry-timestamps`). All four detectors
 done (DNS exfil, C2 beacon, port scan, JA3). The web page (`frontend/`) covers upload, findings, verification and the tamper test (#5). Test suite green
-(**422 passed**). Walkthrough: [`demo-script.md`](demo-script.md). Plan:
-[`plan.md`](plan.md) "Phase 3 — step plan". Forensic PDF with verification and custody done (#6, 2026-12-13). JA3 detector built (2026-12-13). Parser cleanup done (single pass, pcapng, IPv6). Tuning and a false-positive eval come after.
+(**470 passed**). Walkthrough: [`demo-script.md`](demo-script.md). Plan:
+[`plan.md`](plan.md) "Phase 3 — step plan". Forensic PDF with verification and custody done (#6, 2026-12-13). JA3 detector built (2026-12-13). Parser cleanup done (single pass, pcapng, IPv6). Detector evaluation and tuning done 2026-12-25 ([`evaluation.md`](evaluation.md)). Next: accept captures cut off mid-packet, Phase C improvements.
 
 ## Done so far
 
@@ -176,14 +176,22 @@ language, no code) → user researches + writes it → user asks for help only i
 | 3 | **"Court-admissible" wording** | Overclaiming invites a brutal "prove it" question. Reframe toward "evidentiary integrity / tamper-evident, designed toward admissibility." Prove tamper-evidence live instead. | CLOSED 2026-10-22 (decision F, option 1, step 1): "court-admissible" replaced by "tamper-evident, designed toward admissibility" in CLAUDE.md, logic.md and plan.md. Step 2 (one fixed evidence-sentence template) is core code, still to do. |
 | 4 | **tshark on the dev machine** | PyShark needs tshark installed; verify on the actual machine. Keep dpkt path independent. | OPEN. Verified 2026-10-20: tshark MISSING on this Mac (`which tshark` empty); pyshark is pip-installed in `.venv`. No code under `backend/` or `tests/` imports pyshark, so all 92 tests pass without tshark; only `scripts/check_deps.py` warns. The PyShark path is not built yet (Phase 2 TLS/JA3 work), so tshark becomes a hard need only when JA3 parsing lands. `brew install wireshark` then. |
 | 5 | **Custody-log tamper-evidence mechanism** | Decide hash-chained entries (each references prior). Must be genuine, not cosmetic. | BUILT (#10): SHA-256 hash chain, genesis bound to the seal; tail truncation left to anchoring (#12). |
-| 6 | **Entropy threshold vs subdomain length** | Shannon entropy per character is capped at log2(length), so `entropy_threshold` 4.2 can only fire on subdomains of 19+ characters. Short encoded labels never reach it. | OPEN: tune against real captures (core/pairing). |
-| 7 | **Detector threshold values untuned** | `subdomain_length` 30, `query_rate` 50 per 60s, C2 `min_connections` 10 and max CV 0.1, port-scan 100 ports / 10 hosts / 10s are all marked PROPOSED in `backend/config.py`. Only the 2.5 / 4.2 entropy baselines come from the source proposal. | OPEN: tune in Phase 4 (core/pairing). |
-| 8 | **Cross-detector overlap** | A perfectly paced synthetic scan has near-zero CV and also trips the C2 beacon detector. Real behaviour of the rule, but it can confuse demo pcaps. | OPEN: weigh when curating sample pcaps. |
-| 9 | **Adaptive C2 evades CV check** | Operator-tunable jitter can push CV above 0.1 on purpose. C2 severity is always MEDIUM (one signal, no corroboration). | ACCEPTED limitation; stated in `logic.md` section 2. |
+| 6 | **Entropy threshold vs subdomain length** | Shannon entropy per character is capped at log2(length), so `entropy_threshold` 4.2 can only fire on subdomains of 19+ characters. Short encoded labels never reach it. | RESOLVED 2026-12-25: cutoff 3.5 plus a count of different names; hex tunnels (max 4.0) are now caught. |
+| 7 | **Detector threshold values untuned** | `subdomain_length` 30, `query_rate` 50 per 60s, C2 `min_connections` 10 and max CV 0.1, port-scan 100 ports / 10 hosts / 10s are all marked PROPOSED in `backend/config.py`. Only the 2.5 / 4.2 entropy baselines come from the source proposal. | RESOLVED 2026-12-25: rules reworked and cutoffs set from real captures, see [`evaluation.md`](evaluation.md). |
+| 8 | **Cross-detector overlap** | A perfectly paced synthetic scan has near-zero CV and also trips the C2 beacon detector. Real behaviour of the rule, but it can confuse demo pcaps. | RESOLVED 2026-12-25: a pair with more than 10 refused or ignored ports is left to the port-scan detector. |
+| 9 | **Adaptive C2 evades CV check** | Operator-tunable jitter can push CV above 0.1 on purpose. Limit is now about ±25% jitter; same-size connections raise severity to HIGH. | ACCEPTED limitation; stated in `logic.md` section 2. |
 | 10 | **Parser coverage and cost** | `flow_parser` handled Ethernet/IPv4 only and DNS + flows were two passes. | RESOLVED 2026-12-13: one read (`parse/capture.py` + `capture_parser.py`), pcap and pcapng, Ethernet/SLL/raw IP, IPv4 and IPv6. Still no UDP idle timeout; pcapng uses the first interface's link type. |
 | 11 | **Interim JSON case store** | `CaseStore` keeps one JSON file per case until the SQLite append-only store (Phase 3 step 6); no tamper-evidence there yet. | RESOLVED by step 6 (PR #13): SQLite append-only tables + triggers; tamper-evidence itself comes from the custody chain (#10) + anchoring (#12). |
 | 12 | **Stale README status** | README listed the upload API, orchestrator, PDF and frontend as unbuilt and said 60 tests; suite is 92. | RESOLVED (#8): README status, layout and run instructions match `main`. |
+| 13 | **Evaluation breadth** | 18 of 30 CTU malware captures raise no behaviour finding; two shared JA3 entries match clean hosts (rated LOW since 2026-12-25); a capture cut off mid-packet is rejected. | OPEN |
 
+- **2026-12-25** — **Detector evaluation and tuning.** 204 real CIC-IDS2018 host captures plus
+  lab nmap and DNS-tunnel runs. Findings on 66 untouched ordinary hosts: 1,092 before, 0
+  after; the botnet was found on 0 of 10 hosts before, 10 of 10 after. Changes: C2 ignores inbound
+  connections, accepts two repeating gaps, HIGH on same-size connections; port scan counts
+  only fruitless connections; DNS counts different names per minute; `co.uk`-style parents
+  fixed. New: `detectors/windows.py`, `scripts/evaluate_detectors.py`, `docs/evaluation.md`.
+  Human decision: the two shared JA3 entries are rated LOW, with the reason in the evidence.
 - **2026-12-13 (cont.)** — **Parser cleanup.** `parse/capture.py` reads pcap or pcapng once
   and decodes Ethernet/VLAN, Linux cooked and raw IP, IPv4 and IPv6, TCP/UDP into one
   `Packet` shape; `capture_parser.parse_capture` builds connection and DNS flows from that

@@ -25,7 +25,7 @@ mean the capture is harmless; see [Limits](../reference/limits.md).
 ## Reading a finding
 
 ```text
-[MEDIUM] c2_beacon: 10.0.0.5 -> 198.51.100.7
+[HIGH] c2_beacon: 10.0.0.5 -> 198.51.100.7
   Why       ...
   Evidence  ...
 ```
@@ -44,15 +44,15 @@ mean the capture is harmless; see [Limits](../reference/limits.md).
 | Capture | What fires |
 |---|---|
 | `synthetic-dns-exfil.pcap` | `dns_exfil`, HIGH. See the [quick start](../getting-started/quick-start.md). |
-| `synthetic-c2-beacon.pcap` | `c2_beacon`, MEDIUM (above). |
+| `synthetic-c2-beacon.pcap` | `c2_beacon`, HIGH (above). |
 | `synthetic-port-scan.pcap` | `port_scan`, MEDIUM: |
 
 ```text
 --8<-- "user-docs/examples/analyze-port-scan.txt"
 ```
 
-Here 200 distinct ports met their cutoff, but one distinct host did not meet the host
-cutoff of 10, so the severity is MEDIUM rather than HIGH.
+Here 200 ports on one host met their cutoff, but 1 host on one port did not meet the host
+cutoff of 20, so the severity is MEDIUM rather than HIGH.
 
 ## Notes
 

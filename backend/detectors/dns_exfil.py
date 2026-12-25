@@ -1,18 +1,22 @@
-"""DNS-exfiltration detector — flags subdomains whose randomness, length, and
-query volume look like data encoded into DNS queries rather than real hostnames.
+"""DNS-exfiltration detector — flags a host that asks for many different long, random
+names under one parent domain, the way data smuggled out inside DNS queries looks.
 
-Signals (docs/logic.md §1): entropy (required) + at least one of length/rate
-corroborating. Thresholds come from `Config.dns_exfil` — never hard-coded here.
+Two signals over the busiest window (docs/logic.md §1): distinct coded-looking names
+(long and random), and distinct names of any kind when at least one is long. Counting
+names, not judging one name, is what separates a tunnel from a CDN's odd hostname.
+Thresholds come from `Config.dns_exfil` — never hard-coded here.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 
 from backend.config import DnsExfilConfig
 from backend.detectors.base import Detector
 from backend.detectors.evidence import Cutoff, Measurement, evidence_sentence, plain_number
-from backend.models import DnsFeatures, Finding, Flow, Severity
+from backend.detectors.windows import peak_distinct
+from backend.models import DnsFeatures, DnsName, Finding, Flow, Severity
 
 
 def _is_allowlisted(domain: str, allowlist: tuple[str, ...]) -> bool:
@@ -25,102 +29,114 @@ def _is_allowlisted(domain: str, allowlist: tuple[str, ...]) -> bool:
     return any(domain == entry or domain.endswith("." + entry) for entry in allowlist)
 
 
-def _query_rate(dns: DnsFeatures, flow: Flow, window_secs: int) -> float:
-    """Queries per `window_secs`-second window, normalized from the flow's span.
+@dataclass(frozen=True)
+class _NameCounts:
+    """What the rule measures for one host and one parent domain."""
 
-    A flow with zero/negative duration (single-packet capture, clock quirk)
-    can't be divided by — treat the raw count as the rate for that instant.
-    """
-    duration = (flow.end_time - flow.start_time).total_seconds()
-    if duration <= 0:
-        return float(dns.query_count)
-    return dns.query_count / duration * window_secs
+    coded: int            # distinct long-and-random names, busiest window
+    distinct: int         # distinct names of any kind, busiest window
+    longest: DnsName
 
 
-def _longest_subdomain(dns: DnsFeatures) -> str:
-    """The subdomain label driving `max_subdomain_length` — named in evidence."""
-    return dns.longest_subdomain or max(dns.subdomains, key=len, default="")
+_SHOWN_NAME_CHARS = 60  # a tunnel name can run to 250 bytes; evidence shows its start
+
+
+def _shortened(text: str) -> str:
+    return text if len(text) <= _SHOWN_NAME_CHARS else f"{text[:_SHOWN_NAME_CHARS]}…"
+
+
+def _is_coded(name: DnsName, cfg: DnsExfilConfig) -> bool:
+    return (name.length >= cfg.subdomain_length_threshold
+            and name.entropy >= cfg.entropy_threshold)
+
+
+def _peak_names(names: Iterable[DnsName], window_secs: int) -> int:
+    return peak_distinct([(name.timestamp, name.text) for name in names], window_secs)
+
+
+def _count_names(dns: DnsFeatures, cfg: DnsExfilConfig) -> _NameCounts:
+    return _NameCounts(
+        coded=_peak_names((n for n in dns.names if _is_coded(n, cfg)), cfg.window_secs),
+        distinct=_peak_names(dns.names, cfg.window_secs),
+        longest=max(dns.names, key=lambda name: name.length),
+    )
 
 
 class DnsExfilDetector(Detector):
     name = "dns_exfil"
 
     def run(self, flows: Sequence[Flow]) -> list[Finding]:
-        cfg = self.config.dns_exfil
         allowlist = self.config.allowlists.dns_parent_domains
         findings: list[Finding] = []
         for flow in flows:
             dns = flow.features.dns
-            if dns is None:
+            if dns is None or not dns.names or _is_allowlisted(dns.parent_domain, allowlist):
                 continue
-            if _is_allowlisted(dns.parent_domain, allowlist):
-                continue
-            finding = self._evaluate(flow, dns, cfg)
+            finding = self._evaluate(flow.src_ip, dns, self.config.dns_exfil)
             if finding is not None:
                 findings.append(finding)
         return findings
 
-    def _evaluate(self, flow: Flow, dns: DnsFeatures, cfg: DnsExfilConfig) -> Finding | None:
-        """Entropy is required; length or rate must corroborate it (see logic.md —
-        length alone false-positives on real long CDN hostnames)."""
-        if dns.max_subdomain_entropy < cfg.entropy_threshold:
+    def _evaluate(self, src_ip: str, dns: DnsFeatures, cfg: DnsExfilConfig) -> Finding | None:
+        """Either signal fires; both together are HIGH. A flood of short names alone is a
+        busy website, so the volume signal also needs at least one long name."""
+        counts = _count_names(dns, cfg)
+        coded_hit = counts.coded >= cfg.coded_names_threshold
+        volume_hit = (counts.distinct >= cfg.distinct_names_threshold
+                      and counts.longest.length >= cfg.subdomain_length_threshold)
+        if not (coded_hit or volume_hit):
             return None
-        rate = _query_rate(dns, flow, cfg.query_rate_window_secs)
-        length_hit = dns.max_subdomain_length >= cfg.subdomain_length_threshold
-        rate_hit = rate >= cfg.query_rate_threshold
-        if not (length_hit or rate_hit):
-            return None
-        severity = Severity.HIGH if (length_hit and rate_hit) else Severity.MEDIUM
-        return self._build_finding(dns, rate, length_hit, rate_hit, severity, cfg)
+        severity = Severity.HIGH if coded_hit and volume_hit else Severity.MEDIUM
+        return self._build_finding(src_ip, dns, counts, severity, cfg)
 
-    def _build_finding(
-        self,
-        dns: DnsFeatures,
-        rate: float,
-        length_hit: bool,
-        rate_hit: bool,
-        severity: Severity,
-        cfg: DnsExfilConfig,
-    ) -> Finding:
-        longest = _longest_subdomain(dns)
-        window = cfg.query_rate_window_secs
-        queries = "query" if dns.query_count == 1 else "queries"
+    def _build_finding(self, src_ip: str, dns: DnsFeatures, counts: _NameCounts,
+                       severity: Severity, cfg: DnsExfilConfig) -> Finding:
+        longest = counts.longest
         evidence = evidence_sentence(
-            f"DNS parent domain {dns.parent_domain!r}, longest subdomain {longest!r}",
+            f"Host {src_ip}, DNS parent domain {dns.parent_domain!r}, longest subdomain "
+            f"'{_shortened(longest.text)}', busiest {cfg.window_secs} s window",
             [
-                # Entropy below its cutoff returned early in _evaluate, so it is met here.
-                Measurement("Shannon entropy", dns.max_subdomain_entropy, cfg.entropy_threshold,
-                            Cutoff.AT_LEAST, True, "bits/char", 2,
-                            f"benign baseline about {plain_number(cfg.benign_entropy_baseline)}"),
-                Measurement("subdomain length", dns.max_subdomain_length,
-                            cfg.subdomain_length_threshold, Cutoff.AT_LEAST, length_hit, "chars"),
-                Measurement("query rate", rate, cfg.query_rate_threshold, Cutoff.AT_LEAST,
-                            rate_hit, f"queries per {window} s", 1,
-                            f"scaled to a {window} s window from {dns.query_count} {queries} "
-                            "in total"),
+                Measurement("different coded-looking names", counts.coded,
+                            cfg.coded_names_threshold, Cutoff.AT_LEAST,
+                            counts.coded >= cfg.coded_names_threshold,
+                            context=f"at least {cfg.subdomain_length_threshold} chars long and "
+                                    f"{plain_number(cfg.entropy_threshold)} bits/char random; "
+                                    f"ordinary names about "
+                                    f"{plain_number(cfg.benign_entropy_baseline)}"),
+                Measurement("different names of any kind", counts.distinct,
+                            cfg.distinct_names_threshold, Cutoff.AT_LEAST,
+                            counts.distinct >= cfg.distinct_names_threshold,
+                            context=f"{dns.query_count} queries in the whole capture"),
+                Measurement("longest subdomain length", longest.length,
+                            cfg.subdomain_length_threshold, Cutoff.AT_LEAST,
+                            longest.length >= cfg.subdomain_length_threshold, "chars",
+                            context=f"randomness {longest.entropy:.2f} bits/char"),
             ],
-            "the subdomains look random, and are long or frequent, as when data is "
-            "smuggled out encoded in DNS queries",
+            "the host kept asking for new, long names under one domain, as when data is "
+            "smuggled out encoded in DNS queries; ordinary use repeats a few short names",
         )
         return Finding(
             detector=self.name,
             what=f"DNS parent domain {dns.parent_domain}",
             why=(
-                "Subdomain randomness exceeds the benign DNS baseline, corroborated by "
-                "subdomain length and/or query volume — the signature of data encoded "
-                "into DNS queries."
+                "One host asked for many different long or random names under one parent "
+                "domain in a short time — the signature of data encoded into DNS queries."
             ),
             supporting_data={
+                "src_ip": src_ip,
                 "parent_domain": dns.parent_domain,
-                "max_subdomain_entropy": round(dns.max_subdomain_entropy, 2),
-                "benign_entropy_baseline": cfg.benign_entropy_baseline,
-                "entropy_threshold": cfg.entropy_threshold,
-                "max_subdomain_length": dns.max_subdomain_length,
+                "max_coded_names": counts.coded,
+                "coded_names_threshold": cfg.coded_names_threshold,
+                "max_distinct_names": counts.distinct,
+                "distinct_names_threshold": cfg.distinct_names_threshold,
+                "longest_subdomain": longest.text,
+                "longest_subdomain_length": longest.length,
                 "subdomain_length_threshold": cfg.subdomain_length_threshold,
+                "longest_subdomain_entropy": round(longest.entropy, 2),
+                "entropy_threshold": cfg.entropy_threshold,
+                "benign_entropy_baseline": cfg.benign_entropy_baseline,
                 "query_count": dns.query_count,
-                "query_rate_per_window": round(rate, 2),
-                "query_rate_threshold": cfg.query_rate_threshold,
-                "window_secs": cfg.query_rate_window_secs,
+                "window_secs": cfg.window_secs,
             },
             evidence=evidence,
             severity=severity,
