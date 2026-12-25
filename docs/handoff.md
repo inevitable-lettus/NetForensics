@@ -14,7 +14,7 @@ chain-head anchoring, persisted append-only in SQLite and driven by the CLI
 (`seal`, `analyze`, `verify`, `tamper-demo`, `retry-timestamps`). All four detectors
 done (DNS exfil, C2 beacon, port scan, JA3). The web page (`frontend/`) covers upload, findings, verification and the tamper test (#5). Test suite green
 (**464 passed**). Walkthrough: [`demo-script.md`](demo-script.md). Plan:
-[`plan.md`](plan.md) "Phase 3 — step plan". Forensic PDF with verification and custody done (#6, 2026-12-13). JA3 detector built (2026-12-13). Parser cleanup done (single pass, pcapng, IPv6). Detector evaluation and tuning done 2026-12-25 ([`evaluation.md`](evaluation.md)). Next: JA3 against the real SSLBL list, more malware families, Phase C improvements.
+[`plan.md`](plan.md) "Phase 3 — step plan". Forensic PDF with verification and custody done (#6, 2026-12-13). JA3 detector built (2026-12-13). Parser cleanup done (single pass, pcapng, IPv6). Detector evaluation and tuning done 2026-12-25 ([`evaluation.md`](evaluation.md)). Next: decide how to rate the two shared JA3 entries, accept captures cut off mid-packet, Phase C improvements.
 
 ## Done so far
 
@@ -183,7 +183,7 @@ language, no code) → user researches + writes it → user asks for help only i
 | 10 | **Parser coverage and cost** | `flow_parser` handled Ethernet/IPv4 only and DNS + flows were two passes. | RESOLVED 2026-12-13: one read (`parse/capture.py` + `capture_parser.py`), pcap and pcapng, Ethernet/SLL/raw IP, IPv4 and IPv6. Still no UDP idle timeout; pcapng uses the first interface's link type. |
 | 11 | **Interim JSON case store** | `CaseStore` keeps one JSON file per case until the SQLite append-only store (Phase 3 step 6); no tamper-evidence there yet. | RESOLVED by step 6 (PR #13): SQLite append-only tables + triggers; tamper-evidence itself comes from the custody chain (#10) + anchoring (#12). |
 | 12 | **Stale README status** | README listed the upload API, orchestrator, PDF and frontend as unbuilt and said 60 tests; suite is 92. | RESOLVED (#8): README status, layout and run instructions match `main`. |
-| 13 | **Evaluation breadth** | The beacon result rests on one botnet; JA3 and the CTU captures were not evaluated (hosts blocked from the cloud container). | OPEN |
+| 13 | **Evaluation breadth** | 18 of 30 CTU malware captures raise no behaviour finding; two shared JA3 entries match clean hosts; a capture cut off mid-packet is rejected. | OPEN |
 
 - **2026-12-25** — **Detector evaluation and tuning.** 204 real CIC-IDS2018 host captures plus
   lab nmap and DNS-tunnel runs. Findings on 66 untouched ordinary hosts: 1,092 before, 0

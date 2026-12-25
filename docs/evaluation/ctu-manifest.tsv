@@ -1,0 +1,44 @@
+folder	file	malware	sha256
+CTU-Malware-Capture-Botnet-101	2014-12-20_capture-win8.pcap		24d3c73df0fdaa6bce57c1ec67202a4ab6ceffece140dba9dfecbf8091584381
+CTU-Malware-Capture-Botnet-106-1	2015-03-09_capture-win5.pcap		380fdbdb72c85484b7ddd6948ffdcde2f38e45fcaf27a314718aa9687b4f69c3
+CTU-Malware-Capture-Botnet-107-1	2015-03-09_capture-win6.pcap		50342c059f106b1607e66742fc95c4d3e3686b6cda06c46f3fc35b997a8c9c3d
+CTU-Malware-Capture-Botnet-114-3	2015-06-07_capture-win2.pcap		34053955deeb7ef028d1c6fcf0de3947efcb63d0e6c198f1d5cf4c287db8cd93
+CTU-Malware-Capture-Botnet-115-1	2015-04-09_capture-win3.pcap		96edd4c73682a53b73416f963c5af529b2e7412f795d4ef7b2a6381f3b4470c2
+CTU-Malware-Capture-Botnet-116-2	2012-05-25-captura-2.pcap		3be5a9955235d94edb38030f13bd8f740f60f4c57d15ea7d54317ba517a3c18f
+CTU-Malware-Capture-Botnet-120-1	2015-04-22_capture-win4.pcap		f4ef1271ff201a7e8818b5870b775594622de2d71de9aacd9ac1b673eafaa94b
+CTU-Malware-Capture-Botnet-122-1	2015-04-22_capture-win6.pcap	Geodo	2a8bc9808093abd6b4b630625838b28a9f7c201ecdd8bcbe4c28730ffa0926cd
+CTU-Malware-Capture-Botnet-123-1	2015-04-22_capture-win8.pcap		a90ea5d191c2960570dacf214020f2c2e8bc36fd673b3702051ff4c92529b744
+CTU-Malware-Capture-Botnet-162-1	2016-05-29_capture-win5.pcap	Upatre	84ddba0e7612a603cbbc80c5593019fb416bd61141cbea99c1b5e186905202fb
+CTU-Malware-Capture-Botnet-162-2	2016-05-29_capture-win5.pcap	Upatre	c64d1a8e1b6df9712fa39604d3b986d31098cdde86954767a5ecd8a25acdd840
+CTU-Malware-Capture-Botnet-180-1	2016-06-22_win14.pcap	Unknown?	ea6406cb156d2b14defdc0f3ddb8b6ee0b3021f30e69601f805ca0ada35d2ea9
+CTU-Malware-Capture-Botnet-184-1	2016-07-29_winn3.pcap	Cerber Ransomware	126c2721608c05d2c3faf32c8921eec68b8a3b72d466fa78a1536342cda92fb7
+CTU-Malware-Capture-Botnet-192-4	2016-12-26_win17.pcap	RemoteAdmin.Ammyy	87685872f45b9dd6a5cc7e2ce5ce1e7be8b17f8f653cf17e3adf7c2ef448bbe2
+CTU-Malware-Capture-Botnet-210-1	2016-12-05_win9.pcap	Trojan.WisdomEyes	67bde1e4bcca232eb494db56fb50e24d806995afdfc55d993fcb4c8f8aed3a3b
+CTU-Malware-Capture-Botnet-253-1	2017-05-14_win10.pcap	Wannacry. Version with second kill-switch domain. There are	45cfa5009b5c33102e9bede8fe97f5f718d42187f7a9b54b6fff2ce0b3d22c3b
+CTU-Malware-Capture-Botnet-256-1	2017-05-15_win4.pcap	WannaCry	de134fa4731d48b6b7373d5e414e0dc6ce121cedbc162c359068798dd205f39c
+CTU-Malware-Capture-Botnet-259-1	2017-05-15_win8.pcap	Dridex	f4bc1edb5b926e22e4080dc011be7826862b4b683b2c780355848fc4aacd28d7
+CTU-Malware-Capture-Botnet-275-1	2017-06-24_win14.pcap	Artemis	7c01bb53e4a27cb10d76f841cce8f56140f9e9a2e4746bfbba13db295e7d3603
+CTU-Malware-Capture-Botnet-280-1	2017-06-24_win22.pcap	Pony/Trojan.Valyria	d315a3a62c83c626f662d561b34832063f16d1cbf69a4d6e854ee9a925b1bd96
+CTU-Malware-Capture-Botnet-283-1	2017-07-11_capture-win2.pcap	Wannacry v1	4ac022134648775fa8641be05d72e8dcbf456d910ea1befdda39cc439f5ce568
+CTU-Malware-Capture-Botnet-288-1	2017-07-11_capture-win2.pcap	NotPetya Ransomware infecting other local computer.	2d6bd0e848957f4d4a15dbd7277a2dfa9b2f59076ef11f823c38c972fbc0feb3
+CTU-Malware-Capture-Botnet-293-1	2017-07-12_capture-win24.pcap	Normal computer infected remotely with Wannacry	7e2946e4c9a8167babfa6a5ca869fa312903ad7995b83727f0e1f2f039d69b6f
+CTU-Malware-Capture-Botnet-328-1	2018-02-02_win12.pcap	AutoIt	2241b715fcbc8577f9cee06dd87a8480bcd5aff994d518254b4488f3d99fd5fa
+CTU-Malware-Capture-Botnet-329-1	2018-02-02_win5.pcap	Coinminer	79c1888883265171f4b686ba7494da527526064963bd31c28b244abf22fe905b
+CTU-Malware-Capture-Botnet-332-1	2018-02-02_win8.pcap	DownloadGuide	8c8cff8547198cfc1b60a4b73500ea5dc5463885a77d3e5dc72ed0a33ecf07f2
+CTU-Malware-Capture-Botnet-335-1	2018-02-16_win8.pcap	PUA	9734ef820e17302806639101933842768a1518b3fe3d50bca6a5b599f7f17e0e
+CTU-Malware-Capture-Botnet-337-1	2018-02-23_win11.pcap	Unknown.PUA	b52a26fc3af3de7c9797e21e38dac1bd72fef4a541487788823c3143654fcfb9
+CTU-Malware-Capture-Botnet-406-1	2021-08-09_win4.pcap	AdGuardHome.exe	15c9bbe9fb56a0ef337ef0a61afaa0e4531b4cc706ca24c7ec0fd49fa67466e5
+CTU-Malware-Capture-Botnet-65	2014-04-07_capture-win11.pcap		1b4a0e6cf949f30393328578bbcb4cfbae324f6fbe6da4571726e72df382d7c9
+CTU-Malware-Capture-Botnet-71	2014-06-06_capture-win19.pcap		6227236c2dac00bfeace3971c4ae109c935d08e209df56250a07758f3088cf32
+CTU-Normal-12	2013-12-17_capture1.only-dns.pcap		01fab2efd2d14db15fdf9f731b2e4e44bf8c1f4827810a73e140e77489343ced
+CTU-Normal-13	2017-07-03_capture-win2.pcap		ebd495484e66dea49a7ff95f9ae7415b6a51a963713014ac0e822d2828afb2c7
+CTU-Normal-18	2017-09-05_capture-win4.pcap		e09df1ac62d9753ed2360373915427432292192dc06e20572e45716a2932c8ce
+CTU-Normal-26	2017-04-28_normal.pcap		b66103fd89c8f0fc53b76e718f53320f3af27edd302c58695fc1870ede3663c5
+CTU-Normal-28	2017-05-01_normal.pcap		a2f3e60fa0eb2a924a3795644ac09a0f1ea48c45c30ebcc663af9641580b9a5c
+CTU-Normal-32	2017-05-02_normal.only-dns.pcap		6c8e63a555e52ef7859d58e980a891798d006f6cd9df68be4f74e3efb10a5cb8
+CTU-Normal-33	33-1.1000p.pcap		4e0f4f3210b9b3e574f7d9e450f185f0db13326f7377872b9c71d64f9ce3f507
+CTU-Normal-4-only-DNS	2015-03-24_capture1-only-dns.pcap		7fbefbe1a18867bc683f59890cbc0124e5f6166e5aa13035fcf1ccf2f06f7ae4
+CTU-Normal-6-filtered	2013-10-21_capture-1-only-dns.pcap		194469ec9915933961214993e3a157972191941423391a5a6d129869a409997e
+CTU-Normal-8-1	2016-09-13_win16.pcap		235fc82d1abf0464675130a39eee4c3b047ac752edac3930444c4fd14d0ab266
+CTU-Normal-8-2	2016-09-13_win16.pcap		220bd8e2801a278b28d484229152bd68dbbdc724889e8e95ca58e6f635149cb8
+CTU-Normal-9	2016-09-13_win16.pcap		39fae2c5c731abf860f41c157faeaddf69d88f97d379c03056c172b56c7055c9

@@ -33,6 +33,32 @@ Detection:
 
 The old rules did raise findings on the infected hosts, but never on the botnet's server.
 
+## A second dataset: CTU malware captures
+
+Behaviour rules (everything except JA3) on captures from another lab, with many malware families:
+
+| | Old rules | New rules |
+|---|---|---|
+| Malware captures with a beacon finding (30 readable) | 2 | 7 |
+| Malware captures with any behaviour finding | 12 | 12 |
+| Normal captures with a false alarm (12) | 4 | 1 |
+
+- **Gained:** Dridex (all four of its servers), Artemis, and three more beacons. WannaCry's
+  sweep of port 445 is caught in all 4 captures that scan, as before.
+- **Lost:** three captures the old port-scan rule flagged for reaching 10, 10 and 43 machines in
+  10 s, the same pattern that made it flag ordinary browsing. One is the `ctu-120-1-hostscan` sample.
+- **18 of 30 malware captures raise no behaviour finding.** This tool looks for four patterns; much malware
+  shows none of them. A clean result does not mean a clean machine.
+- The one new false alarm: 48 web servers in a minute that refused or ignored the browser.
+- One capture is cut off mid-packet and the parser rejects it (open issue).
+
+## JA3 against the real SSLBL list
+
+JA3 raised a finding on **5 of 12** normal CTU captures and **11 of 188** ordinary CIC hosts, against
+4 of 30 malware captures. Two entries cause nearly all of it, `d7150af4514b868defb854db0f62a441` and
+`1543a7c46633acf71e8401baccbd0568`, both listed as Tofsee. They probably belong to a TLS library
+that ordinary programs share. A JA3 match for either says little on its own.
+
 ## What was wrong
 
 - **C2 beacon** counted outside machines connecting in. Password-guessing bots keep perfect
@@ -65,15 +91,21 @@ The new rules are in [`logic.md`](logic.md).
 - **Published DNS samples**: the five `dns-*.pcap` files in
   [`../sample-pcaps/README.md`](../sample-pcaps/README.md). Used for tuning, not held out.
 
-Reproduce a row: `python scripts/evaluate_detectors.py final_benign` (about 10 s per capture).
+- **CTU / Stratosphere** (CC BY, Garcia et al. 2014): a random draw of 31 malware captures and
+  12 normal ones, listed with SHA-256 in
+  [`evaluation/ctu-manifest.tsv`](evaluation/ctu-manifest.tsv). Scored after the rules were
+  frozen; nothing was tuned on them.
+
+Reproduce a CIC-IDS2018 row: `python scripts/evaluate_detectors.py final_benign` (about 10 s per capture).
 
 ## How far to trust it
 
 - "Ordinary" hosts are real Windows and Linux machines on the real internet, but scripts did
   the browsing. A real office will have software this set does not.
-- The beacon result rests on **one** botnet, on one day. The 10 hosts are not 10 independent tests.
+- The 10-of-10 botnet result is **one** botnet, on one day, not 10 independent tests. The CTU
+  numbers above are the fairer picture of malware in general.
 - The three attack captures from hacked hosts recorded before the attack began are not counted.
 - Lab tunnels talked straight to their server, with no resolver in between, and lab scans ran
   far faster than over a real network.
-- **JA3 was not evaluated.** Its blocklist host is unreachable from the build environment.
-- The CTU malware captures were not re-run under the new rules, for the same reason.
+- CTU captures are labelled per machine, not per connection, so "has a finding" is not proof that
+  the finding is the malware.

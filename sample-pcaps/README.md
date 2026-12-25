@@ -11,8 +11,8 @@ python scripts/fetch_sample_pcaps.py     # 9 real captures, SHA-256 verified (~2
 ```
 
 Expected findings for the synthetic and DNS files were measured with
-`backend.pipeline.analyze_pcap` on 2026-12-25, default `CONFIG` thresholds. The CTU files were
-not re-run for this table; see [`../docs/evaluation.md`](../docs/evaluation.md).
+`backend.pipeline.analyze_pcap` on 2026-12-25, default `CONFIG` thresholds. See also
+[`../docs/evaluation.md`](../docs/evaluation.md).
 
 ## Synthetic (we author them: no licence issue)
 
@@ -31,10 +31,10 @@ Seeded and built from a fixed epoch, so bytes and seal hash are stable.
 
 | File | Size | Expected findings | Source and licence |
 |---|---|---|---|
-| `ctu-130-1-beacon.pcap` | 8.1 MB | Real beacon: 10.0.2.104 to 54.245.114.184 every ~9s. Findings: not re-measured since the rules changed on 2026-12-25 | CTU-Malware-Capture-Botnet-130-1 (MSIL/Spy.Agent on Windows 7), Stratosphere Laboratory, CTU Prague. CC BY: cite Garcia et al. 2014 and the dataset |
-| `ctu-120-1-hostscan.pcap` | 9.8 MB | Host scan by 10.0.2.104. Findings: not re-measured since the rules changed on 2026-12-25 | CTU-Malware-Capture-Botnet-120-1, same terms |
-| `ctu-185-1-ssdp-falsepositive.pcap` | 6.0 MB | Benign SSDP multicast (192.168.1.2 to 239.255.255.250 every 120s); regression target for issue #17. Findings: not re-measured since the rules changed on 2026-12-25 | CTU-Malware-Capture-Botnet-185-1, same terms |
-| `ctu-103-nofindings.pcap` | 0.6 MB | Infected host, 10 flows. Findings: not re-measured since the rules changed on 2026-12-25 | CTU-Malware-Capture-Botnet-103, same terms |
+| `ctu-130-1-beacon.pcap` | 8.1 MB | `c2_beacon` HIGH: 10.0.2.104 to 54.245.114.184 every ~9s, and to 8.8.8.8 every ~128s | CTU-Malware-Capture-Botnet-130-1 (MSIL/Spy.Agent on Windows 7), Stratosphere Laboratory, CTU Prague. CC BY: cite Garcia et al. 2014 and the dataset |
+| `ctu-120-1-hostscan.pcap` | 9.8 MB | none: 10 hosts in 10s is under the cutoff of 20 (was flagged by the old rule) | CTU-Malware-Capture-Botnet-120-1, same terms |
+| `ctu-185-1-ssdp-falsepositive.pcap` | 6.0 MB | SSDP multicast stays quiet (issue #17). Three `c2_beacon` findings on other traffic, plus `ja3` with the real list | CTU-Malware-Capture-Botnet-185-1, same terms |
+| `ctu-103-nofindings.pcap` | 0.6 MB | none | CTU-Malware-Capture-Botnet-103, same terms |
 | `dns-dns2tcp.pcap` | 4.5 KB | `dns_exfil` MEDIUM (12 coded names, subdomains of hsc.fr) | dmachard/datasets-malicious-dns, pinned commit `b8f90de`. **No licence file in the repo** |
 | `dns-dnsextrator.pcap` | 8.8 KB | `dns_exfil` MEDIUM (14 coded names) | same |
 | `dns-sods.pcap` | 191 KB | `dns_exfil` HIGH (80 coded and 333 different names in 60s) | same |
