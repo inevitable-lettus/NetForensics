@@ -14,6 +14,7 @@ export function VerifyPanel({ caseId }: { caseId: string }) {
   async function run() {
     setBusy(true);
     setError(null);
+    setResult(null); // a failed run must not leave the previous verdict on screen
     try {
       setResult(await verifyCase(caseId));
     } catch (failure) {
@@ -40,7 +41,7 @@ export function VerifyPanel({ caseId }: { caseId: string }) {
         <div className="empty">
           <ShieldIcon className="empty-icon" />
           <p className="empty-title">Not verified in this session</p>
-          <p className="muted">Run a verification to see all five checks with the values they compared.</p>
+          <p className="muted">Run a verification to see all six checks with the values they compared.</p>
         </div>
       )}
       {!busy && result && (
@@ -58,8 +59,8 @@ function AnchorNote({ result }: { result: VerifyResponse }) {
   if (!result.anchor && result.verdict !== "altered") {
     return (
       <p className="note">
-        The result above stands, but this run was not recorded in the custody chain: another
-        verification changed the chain at the same moment. Verify again to record it.
+        The result above stands, but this run was not recorded in the custody chain
+        {result.record_error ? ` (${result.record_error})` : ""}. Verify again to record it.
       </p>
     );
   }

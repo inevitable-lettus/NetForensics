@@ -125,3 +125,15 @@ def test_bad_digest_at_commit_leaves_no_staging_behind(tmp_path: Path):
     with pytest.raises(ValueError, match="SHA-256"):
         store.commit(staged, "not-a-digest")
     assert not staged.parent.exists()
+
+
+@pytest.mark.parametrize(("filename", "stored"), [
+    ("a\x00b.pcap", "a\\x00b.pcap"),
+    ("caf\udce9.pcap", "caf\\xe9.pcap"),             # a name that is not valid UTF-8
+    ("n" * 300 + ".pcap", "n" * 250 + ".pcap"),
+    ("\u00e9" * 200 + ".pcap", "\u00e9" * 125 + ".pcap"),  # two bytes a letter
+])
+def test_awkward_filenames_are_made_storable(tmp_path: Path, filename: str, stored: str):
+    store = ContentAddressedEvidenceStore(tmp_path)
+    path = store.stage_upload(CASE, filename, _chunks(DATA), 1024)
+    assert path.name == stored and path.read_bytes() == DATA

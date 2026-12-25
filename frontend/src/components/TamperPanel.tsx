@@ -14,6 +14,7 @@ export function TamperPanel({ caseId }: { caseId: string }) {
   async function run() {
     setBusy(true);
     setError(null);
+    setResult(null); // a failed run must not leave the previous verdict on screen
     try {
       setResult(await runTamperTest(caseId));
     } catch (failure) {

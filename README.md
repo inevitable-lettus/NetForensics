@@ -74,7 +74,7 @@ Actively built in public increments, not finished. Current state:
   (`backend/cli.py`)
 - FastAPI upload/case/report API and forensic PDF (seal, verification, findings, custody) (`backend/api/`, `backend/report/`)
 - Web page (`frontend/`, React + TypeScript): upload a capture, see its seal and
-  findings, verify the case (all five checks) and run the tamper test on a throwaway copy
+  findings, verify the case (all six checks) and run the tamper test on a throwaway copy
 - 464 passing tests across all of the above (live-network tests are opt-in)
 - Detector evaluation on real captures, with false-alarm rates and known misses
   ([`docs/evaluation.md`](docs/evaluation.md))

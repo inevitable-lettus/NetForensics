@@ -31,8 +31,8 @@ export function UploadForm({ busy, onFile }: Props) {
     >
       <UploadIcon className="dropzone-icon" />
       <span className="dropzone-title">{busy ? "Sealing and analysing" : "Drop a capture or choose a file"}</span>
-      <span className="dropzone-hint">.pcap or .cap, hashed and sealed before any analysis runs</span>
-      <input type="file" accept=".pcap,.cap" disabled={busy} onChange={handleChange} />
+      <span className="dropzone-hint">.pcap, .pcapng or .cap, hashed and sealed before any analysis runs</span>
+      <input type="file" accept=".pcap,.pcapng,.cap" disabled={busy} onChange={handleChange} />
     </label>
   );
 }

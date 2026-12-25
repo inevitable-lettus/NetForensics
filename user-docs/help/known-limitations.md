@@ -15,13 +15,16 @@ them is part of the design.
 | **Accepted sweeps are missed.** | A sweep where nearly every target accepts is not counted. |
 | **Content networks can look like tunnels.** | Many long random-looking names exist legitimately. Four parent domains are allowlisted. |
 | **Cutoffs are tuned on limited data.** | See `docs/evaluation.md` and [Configuration](../reference/configuration.md). |
-
+| **Reverse IPv6 lookups can look like a tunnel.** | 30 or more different `ip6.arpa` names in a minute fire `dns_exfil` MEDIUM. |
 | **Encrypted traffic is opaque.** | Only metadata is analysed. Payloads are never read. |
 | **JA3 is a lead, not proof.** | The SSLBL list is from 2021 and programs can share a fingerprint. Browsers shuffle their extensions, so their JA3 varies; only exact list matches are reported. |
 
 ## Parsing
 
 - pcap or pcapng; Ethernet, Linux cooked or raw IP; IPv4 or IPv6; TCP and UDP only.
+- A cut-off or damaged capture is analysed up to the damage, never past it. The case says how
+  much of the file was read; findings from the rest are missing.
+- When a capture starts in the middle of a connection, who opened it is inferred from the ports.
 - No TCP reassembly: a message split across packets is not rebuilt.
 - A UDP conversation reusing one 5-tuple is one flow however long it lasts.
 

@@ -2,13 +2,15 @@
 
 A case is three tables written in one transaction: `cases` (one row), `seals` (one
 row, every `SealRecord` field) and `findings` (one row per finding, in pipeline
-order). After that the only permitted change is `record_timestamp` — the seal's
+order). The case's first custody entries join that transaction, so a stored case
+always has its chain. After that the only permitted change is `record_timestamp` — the seal's
 single PENDING -> GRANTED transition, which a database trigger also enforces.
 """
 
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Sequence
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -21,25 +23,29 @@ from backend.db.case_rows import (
     seal_from_row,
     seal_to_row,
 )
+from backend.db.custody_log import insert_entry
 from backend.db.interfaces import (
     CaseExistsError,
     CaseNotFoundError,
+    DamagedRecordError,
     SealUpdateError,
     validate_case_id,
 )
-from backend.models import CaseRecord
+from backend.models import CaseRecord, CustodyEntry
 
 
 class SqliteCaseRepository:
     def __init__(self, db_path: Path) -> None:
         self.db_path = db_path
 
-    def save(self, record: CaseRecord) -> None:
+    def save(self, record: CaseRecord, entries: Sequence[CustodyEntry] = ()) -> None:
         validate_case_id(record.case_id)
         with sqlite_db.connect(self.db_path) as connection:
             connection.execute("BEGIN IMMEDIATE")
             try:
                 self._insert_case(connection, record)
+                for entry in entries:
+                    insert_entry(connection, entry)
                 connection.execute("COMMIT")
             except sqlite3.IntegrityError as error:
                 connection.execute("ROLLBACK")
@@ -51,24 +57,10 @@ class SqliteCaseRepository:
     def load(self, case_id: str) -> CaseRecord:
         validate_case_id(case_id)
         with sqlite_db.connect(self.db_path) as connection:
-            case_row = connection.execute(
-                "SELECT flow_count FROM cases WHERE case_id = ?", (case_id,)
-            ).fetchone()
-            if case_row is None:
-                raise CaseNotFoundError(case_id)
-            seal_row = connection.execute(
-                f"SELECT {SEAL_COLUMNS} FROM seals WHERE case_id = ?", (case_id,)
-            ).fetchone()
-            finding_rows = connection.execute(
-                f"SELECT {FINDING_COLUMNS} FROM findings WHERE case_id = ? ORDER BY position",
-                (case_id,),
-            ).fetchall()
-        return CaseRecord(
-            case_id=case_id,
-            seal=seal_from_row(seal_row),
-            findings=tuple(finding_from_row(row) for row in finding_rows),
-            flow_count=case_row[0],
-        )
+            try:
+                return read_case(connection, case_id)
+            except (TypeError, ValueError) as error:
+                raise DamagedRecordError(case_id, "case", error) from error
 
     def record_timestamp(
         self, case_id: str, token: bytes, gen_time: datetime, tsa_url: str
@@ -102,8 +94,9 @@ class SqliteCaseRepository:
     @staticmethod
     def _insert_case(connection: sqlite3.Connection, record: CaseRecord) -> None:
         connection.execute(
-            "INSERT INTO cases (case_id, flow_count, created_at) VALUES (?, ?, ?)",
-            (record.case_id, record.flow_count, datetime.now(timezone.utc).isoformat()),
+            "INSERT INTO cases (case_id, flow_count, created_at, capture_note) VALUES (?, ?, ?, ?)",
+            (record.case_id, record.flow_count, datetime.now(timezone.utc).isoformat(),
+             record.capture_note),
         )
         connection.execute(
             f"INSERT INTO seals ({SEAL_COLUMNS}) VALUES ({', '.join('?' * 11)})",
@@ -116,3 +109,27 @@ class SqliteCaseRepository:
                 for position, finding in enumerate(record.findings)
             ],
         )
+
+
+def read_case(connection: sqlite3.Connection, case_id: str) -> CaseRecord:
+    case_row = connection.execute(
+        "SELECT flow_count, capture_note FROM cases WHERE case_id = ?", (case_id,)
+    ).fetchone()
+    if case_row is None:
+        raise CaseNotFoundError(case_id)
+    seal_row = connection.execute(
+        f"SELECT {SEAL_COLUMNS} FROM seals WHERE case_id = ?", (case_id,)
+    ).fetchone()
+    if seal_row is None:
+        raise ValueError("its seal is missing")
+    finding_rows = connection.execute(
+        f"SELECT {FINDING_COLUMNS} FROM findings WHERE case_id = ? ORDER BY position",
+        (case_id,),
+    ).fetchall()
+    return CaseRecord(
+        case_id=case_id,
+        seal=seal_from_row(seal_row),
+        findings=tuple(finding_from_row(row) for row in finding_rows),
+        flow_count=case_row[0],
+        capture_note=case_row[1],
+    )

@@ -35,7 +35,8 @@ export function FindingsList({ findings, flowCount }: { findings: Finding[]; flo
         <p className="empty-title">No detector fired</p>
         <p className="muted">
           {flowCount.toLocaleString("en-GB")} flows were checked for DNS exfiltration, C2 beaconing and
-          port scanning. None crossed its threshold.
+          port scanning. None crossed its threshold. Whether TLS fingerprints (JA3) were also checked
+          is recorded in the custody chain of the PDF report.
         </p>
       </div>
     );

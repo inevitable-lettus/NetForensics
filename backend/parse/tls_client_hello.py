@@ -20,6 +20,8 @@ import hashlib
 import struct
 from dataclasses import dataclass
 
+from backend.printable import printable
+
 _HANDSHAKE_RECORD = 22
 _CLIENT_HELLO = 1
 _EXT_SERVER_NAME = 0
@@ -91,7 +93,7 @@ def _server_name(body: _Reader) -> str | None:
     while not names.done():
         name_type, name = names.u8(), names.vector(2)
         if name_type == 0:
-            return name.take(len(name.data)).decode("ascii", errors="replace")
+            return printable(name.data.decode("ascii", errors="surrogateescape"))
     return None
 
 

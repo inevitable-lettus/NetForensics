@@ -21,7 +21,8 @@ _SCHEMA = """
 CREATE TABLE IF NOT EXISTS cases (
     case_id    TEXT PRIMARY KEY,
     flow_count INTEGER NOT NULL,
-    created_at TEXT    NOT NULL
+    created_at TEXT    NOT NULL,
+    capture_note TEXT
 );
 
 CREATE TABLE IF NOT EXISTS seals (
@@ -134,6 +135,16 @@ def _append_only_triggers() -> str:
 
 
 _initialized: set[Path] = set()
+_BUSY_TIMEOUT_SECS = 30  # wait for another writer instead of failing a busy upload
+
+
+def _add_missing_columns(connection: sqlite3.Connection) -> None:
+    """Bring a database made before `cases.capture_note` existed up to date."""
+    connection.execute("BEGIN IMMEDIATE")  # two processes may open an old store at once
+    columns = {row[1] for row in connection.execute("PRAGMA table_info(cases)")}
+    if "capture_note" not in columns:
+        connection.execute("ALTER TABLE cases ADD COLUMN capture_note TEXT")
+    connection.execute("COMMIT")
 
 
 def _initialize(connection: sqlite3.Connection, db_path: Path) -> None:
@@ -142,6 +153,7 @@ def _initialize(connection: sqlite3.Connection, db_path: Path) -> None:
     if db_path in _initialized:
         return
     connection.executescript(_SCHEMA + _append_only_triggers())
+    _add_missing_columns(connection)
     _initialized.add(db_path)
 
 
@@ -152,7 +164,7 @@ def connect(db_path: Path) -> Iterator[sqlite3.Connection]:
     mode, so callers open explicit transactions where they need atomicity."""
     db_path = db_path.resolve()
     db_path.parent.mkdir(parents=True, exist_ok=True)
-    connection = sqlite3.connect(db_path, isolation_level=None)
+    connection = sqlite3.connect(db_path, isolation_level=None, timeout=_BUSY_TIMEOUT_SECS)
     try:
         connection.execute("PRAGMA foreign_keys = ON")
         _initialize(connection, db_path)

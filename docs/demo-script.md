@@ -55,13 +55,14 @@ Expected with a granted timestamp (exit code 0):
 
 ```
 [PASS] pcap_digests: The stored file re-hashes to the sealed values: BLAKE3 3ee6...c0b7, SHA-256 8efb...44a4, 15624 bytes.
-[PASS] custody_chain: All 3 custody entries recompute to their stored hashes and each links to the one before; ...
+[PASS] custody_chain: All 4 custody entries recompute to their stored hashes and each links to the one before; ...
 [PASS] seal_binding: Custody entry 0 is bound to this seal (genesis hash ...).
+[PASS] findings_record: The 1 stored finding(s) and the flow count hash to ..., as custody entry 1 recorded at analysis time.
 [PASS] rfc3161_timestamp: www.freetsa.org signed SHA-256 8efb...44a4 at ...
-[PASS] chain_head_anchor: 1 anchor(s) match the chain; the latest, entry 1 (hash ...), was signed by the TSA at ...
+[PASS] chain_head_anchor: 1 anchor(s) match the chain; the latest, entry 2 (hash ...), was signed by the TSA at ...
 
 Verdict    INTACT
-Anchor     entry 3, hash ... (GRANTED); keep a copy outside this system: a later verify must still find this entry.
+Anchor     entry 4, hash ... (GRANTED); keep a copy outside this system: a later verify must still find this entry.
 ```
 
 Offline, the two timestamp checks read `[NOT RUN]` and the verdict is `INCOMPLETE` (exit
@@ -85,6 +86,7 @@ check                before      after
 pcap_digests         PASS        FAIL
 custody_chain        PASS        PASS
 seal_binding         PASS        PASS
+findings_record      PASS        PASS
 rfc3161_timestamp    NOT RUN     NOT RUN
 chain_head_anchor    NOT RUN     NOT RUN
 verdict              INCOMPLETE  ALTERED

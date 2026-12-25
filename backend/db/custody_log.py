@@ -27,15 +27,10 @@ class SqliteCustodyLog:
 
     def append(self, entry: CustodyEntry) -> None:
         validate_case_id(entry.case_id)
-        _require_json_round_trip(entry)
         with sqlite_db.connect(self.db_path) as connection:
             connection.execute("BEGIN IMMEDIATE")  # take the write lock before reading
             try:
-                self._check_next_index(connection, entry)
-                connection.execute(
-                    f"INSERT INTO custody_entries ({_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                    _to_row(entry),
-                )
+                insert_entry(connection, entry)
                 connection.execute("COMMIT")
             except BaseException:
                 connection.execute("ROLLBACK")
@@ -44,11 +39,7 @@ class SqliteCustodyLog:
     def entries(self, case_id: str) -> tuple[CustodyEntry, ...]:
         validate_case_id(case_id)
         with sqlite_db.connect(self.db_path) as connection:
-            rows = connection.execute(
-                f"SELECT {_COLUMNS} FROM custody_entries WHERE case_id = ? ORDER BY idx",
-                (case_id,),
-            ).fetchall()
-        return tuple(_from_row(row) for row in rows)
+            return read_entries(connection, case_id)
 
     def head(self, case_id: str) -> CustodyEntry | None:
         validate_case_id(case_id)
@@ -60,16 +51,33 @@ class SqliteCustodyLog:
             ).fetchone()
         return _from_row(row) if row is not None else None
 
-    @staticmethod
-    def _check_next_index(connection: sqlite3.Connection, entry: CustodyEntry) -> None:
-        (count,) = connection.execute(
-            "SELECT COUNT(*) FROM custody_entries WHERE case_id = ?", (entry.case_id,)
-        ).fetchone()
-        if entry.index != count:
-            raise CustodyAppendError(
-                f"Case {entry.case_id} has {count} custody entries; "
-                f"the next entry must have index {count}, got {entry.index}."
-            )
+
+def insert_entry(connection: sqlite3.Connection, entry: CustodyEntry) -> None:
+    """Check and insert one entry. The caller holds the write lock (BEGIN IMMEDIATE)."""
+    _require_json_round_trip(entry)
+    _check_next_index(connection, entry)
+    connection.execute(
+        f"INSERT INTO custody_entries ({_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        _to_row(entry),
+    )
+
+
+def read_entries(connection: sqlite3.Connection, case_id: str) -> tuple[CustodyEntry, ...]:
+    rows = connection.execute(
+        f"SELECT {_COLUMNS} FROM custody_entries WHERE case_id = ? ORDER BY idx", (case_id,)
+    ).fetchall()
+    return tuple(_from_row(row) for row in rows)
+
+
+def _check_next_index(connection: sqlite3.Connection, entry: CustodyEntry) -> None:
+    (count,) = connection.execute(
+        "SELECT COUNT(*) FROM custody_entries WHERE case_id = ?", (entry.case_id,)
+    ).fetchone()
+    if entry.index != count:
+        raise CustodyAppendError(
+            f"Case {entry.case_id} has {count} custody entries; "
+            f"the next entry must have index {count}, got {entry.index}."
+        )
 
 
 def _require_json_round_trip(entry: CustodyEntry) -> None:

@@ -19,7 +19,7 @@ from backend.case_report import build_stored_case_pdf
 from backend.case_verification import record_verification, tamper_test, verify_stored
 from backend.config import CONFIG, Config
 from backend.db.evidence_store import EvidenceNotFoundError, StoredEvidenceCorruptError
-from backend.db.interfaces import CaseNotFoundError, CaseRepository
+from backend.db.interfaces import CaseNotFoundError, CaseRepository, DamagedRecordError
 from backend.db.serialization import to_jsonable
 from backend.db.storage import Storage
 from backend.evidence.timestamp import TokenVerifier, make_timestamper
@@ -95,7 +95,7 @@ def create_app(
             with chain_lock:
                 result = _or_404(lambda: tamper_test(storage, case_id, config, verify_token))
         except EvidenceNotFoundError as error:
-            raise HTTPException(status_code=409, detail="The stored evidence file is missing; "
+            raise HTTPException(status_code=409, detail="The stored evidence file is missing or empty; "
                                 "verify the case to see the full report.") from error
         return to_jsonable(result)
 
@@ -125,6 +125,9 @@ def _or_404(run: Callable[[], T]) -> T:
         return run()
     except CaseNotFoundError as error:
         raise HTTPException(status_code=404, detail="Case not found.") from error
+    except DamagedRecordError as error:
+        raise HTTPException(status_code=409, detail=f"{error}. Verify the case for the "
+                            "integrity report.") from error
 
 
 def _anchor_json(anchor: ChainAnchor | None) -> dict[str, Any] | None:

@@ -1,12 +1,13 @@
 """Stage 5 — case verification: is this still the evidence that was sealed? (issue #12)
 
 `verify_case` re-hashes the stored pcap and re-checks everything recorded about it.
-Five checks, in this order, and ALL of them always run — a magistrate wants the whole
+Six checks, in this order, and ALL of them always run — a magistrate wants the whole
 picture, not the first failure:
 
     pcap_digests       BLAKE3, SHA-256 and size of the stored file vs the seal
     custody_chain      every entry re-hashes and links to the one before
     seal_binding       entry 0 is bound to THIS seal (genesis hash)
+    findings_record    the stored findings are the ones the chain recorded
     rfc3161_timestamp  the seal's TSA token verifies (not run while PENDING)
     chain_head_anchor  no anchored entry has been removed (backend/evidence/anchor.py)
 
@@ -28,11 +29,12 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from backend.config import Config
-from backend.evidence import anchor, custody, timestamp
+from backend.evidence import anchor, custody, findings_record, timestamp
 from backend.evidence.custody import CustodyEvent
 from backend.evidence.seal import hash_file
 from backend.evidence.timestamp import TokenVerifier
 from backend.models import (
+    CaseRecord,
     ChainAnchor,
     CheckResult,
     CustodyEntry,
@@ -45,17 +47,17 @@ VERIFY_EVENT = "verify"
 
 
 def verify_case(
-    seal: SealRecord,
+    record: CaseRecord,
     entries: Sequence[CustodyEntry],
     anchors: Sequence[ChainAnchor],
     blob_path: Path,
-    case_id: str,
     config: Config,
     verify_token: TokenVerifier | None = None,
 ) -> VerificationReport:
     """Run every check and apply the verdict rule (module docstring). `verify_token`
     defaults to `verify_reply` against the pinned TSA certificates in `config`."""
     entries = tuple(entries)
+    seal, case_id = record.seal, record.case_id
 
     def verifier() -> TokenVerifier:  # inside the guard: unreadable certificates fail a check
         return verify_token or timestamp.token_verifier(timestamp.load_trust(config))
@@ -64,7 +66,10 @@ def verify_case(
         _guarded("pcap_digests", lambda: _check_digests(seal, blob_path, config)),
         _guarded(custody.CHECK_NAME, lambda: custody.verify_chain(seal, case_id, entries)),
         _guarded("seal_binding", lambda: _check_binding(seal, entries)),
-        _guarded(timestamp.CHECK_NAME, lambda: _check_timestamp(seal, config, verifier())),
+        _guarded(findings_record.CHECK_NAME,
+                 lambda: findings_record.check_findings(record, entries)),
+        _guarded(timestamp.CHECK_NAME,
+                 lambda: _check_timestamp(seal, entries, config, verifier())),
         _guarded(anchor.CHECK_NAME, lambda: anchor.check_anchors(case_id, entries, anchors,
                                                                  verifier())),
     )
@@ -139,6 +144,11 @@ def _check_binding(seal: SealRecord, entries: Sequence[CustodyEntry]) -> CheckRe
                        f"(genesis hash {expected}).")
 
 
-def _check_timestamp(seal: SealRecord, config: Config, verify: TokenVerifier) -> CheckResult:
-    """Load the pinned certificates only for their display name; `verify` does the work."""
+def _check_timestamp(seal: SealRecord, entries: Sequence[CustodyEntry], config: Config,
+                     verify: TokenVerifier) -> CheckResult:
+    """First the chain's own record of the grant, then the token itself. The pinned
+    certificates are loaded only for their display name; `verify` does the work."""
+    removed = timestamp.grant_problem(seal, entries)
+    if removed is not None:
+        return CheckResult(timestamp.CHECK_NAME, False, f"The timestamp was changed: {removed}.")
     return timestamp.check_seal_timestamp(seal, timestamp.load_trust(config), verify)

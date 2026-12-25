@@ -67,7 +67,7 @@ NetForensics/
 ├── docs/                  architecture.md · logic.md · handoff.md · plan.md
 ├── backend/
 │   ├── ingest/            upload validation (pcap magic/format checks)
-│   ├── parse/             Stage 2 — dpkt flow reconstruction (PyShark path planned)
+│   ├── parse/             Stage 2 — capture file reader, dpkt packet decoding, flows
 │   ├── detectors/         Stage 3 — one module per detector (dns_exfil, c2_beacon, port_scan, ja3)
 │   ├── evidence/          Stage 1 — seal (BLAKE3 + SHA-256); custody log, RFC 3161 timestamps, verification, anchoring
 │   ├── report/            Stage 4 — PDF generation
