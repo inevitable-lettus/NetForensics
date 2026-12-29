@@ -261,6 +261,8 @@ not, so `MEDIUM`.
 - A sweep of port 80 or 443 where nearly every target accepts is missed.
 - A slow scan stays under 20 in any 60 s.
 - A host retrying many dead servers on one port can false-alarm.
+- So can 20 or more connections to one port that were already open and idle when the capture
+  started: only keep-alives are seen, so nobody appears to have answered (handoff risk 14).
 - Scans spread across many source addresses look like many small sources.
 
 ---
@@ -303,7 +305,7 @@ the trusted timestamp (proving *when*) comes later, and until then the status is
 - With no trusted timestamp yet, "received at" is our own clock and proves nothing to a third
   party.
 - The append-only database blocks edits through normal SQL but not someone with write access
-  to the file; the custody chain and its timestamped head close that gap (sections 10, 12).
+  to the file; the custody chain and its timestamped head close that gap (sections 10, 15).
 - Re-hashing on re-open is `verify` (sections 15, 16).
 
 ---
@@ -512,9 +514,9 @@ only, no colour.
 
 ## 12. Not built yet
 
-Listed so nobody mistakes a plan for a feature. Each gets its own section above when it
-lands.
-
+Everything planned is built. Left out on purpose: live capture, TCP reassembly, reading
+encrypted payloads, any ML model, and JA4 (the successor to JA3). Open work is in
+[`handoff.md`](handoff.md).
 
 ---
 
