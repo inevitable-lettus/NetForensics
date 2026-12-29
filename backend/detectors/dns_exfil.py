@@ -93,7 +93,7 @@ class DnsExfilDetector(Detector):
                        severity: Severity, cfg: DnsExfilConfig) -> Finding:
         longest = counts.longest
         evidence = evidence_sentence(
-            f"Host {src_ip}, DNS parent domain {dns.parent_domain!r}, longest subdomain "
+            f"Host {src_ip}, DNS parent domain '{dns.parent_domain}', longest subdomain "
             f"'{_shortened(longest.text)}', busiest {cfg.window_secs} s window",
             [
                 Measurement("different coded-looking names", counts.coded,

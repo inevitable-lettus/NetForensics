@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from backend import cli
 from backend.cli import EXIT_CODES_HELP, EXIT_ERROR, EXIT_OK, EXIT_PENDING, main
 from backend.config import CONFIG
 from backend.db.anchor_log import SqliteAnchorLog
@@ -118,6 +119,47 @@ def test_retry_grants_pending_seals(tmp_path: Path):
     assert code == EXIT_OK
     assert f"{case_id}  GRANTED" in output and "1 granted, 0 still pending" in output
     assert _cases(store).load(case_id).seal.timestamp_status is TimestampStatus.GRANTED
+    code, output = _run(store, "verify", case_id, **FAKE_TSA)
+    assert code == EXIT_OK, output  # the grant is chained and anchored
+
+
+def test_one_unrecorded_grant_does_not_stop_the_others(tmp_path: Path, monkeypatch, capsys):
+    store, pcap = tmp_path / "store", str(_beacon_pcap(tmp_path))
+    first, second = (_case_id(_run(store, "seal", pcap)[1]) for _ in range(2))
+    real = cli.record_grant
+
+    def fail_for_first(storage, case_id, timestamper, config):
+        if case_id == first:
+            raise sqlite3.OperationalError("database is locked")
+        real(storage, case_id, timestamper, config)
+
+    monkeypatch.setattr(cli, "record_grant", fail_for_first)
+    code, _ = _run(store, "retry-timestamps", timestamper=FAKE_TSA["timestamper"])
+    assert code == EXIT_ERROR and f"warning: case {first}" in capsys.readouterr().err
+    assert _run(store, "verify", second, **FAKE_TSA)[0] == EXIT_OK
+
+
+def test_a_granted_timestamp_reset_to_pending_is_caught(tmp_path: Path):
+    """Dropping the token used to read as "not timestamped yet", and a retry would then
+    have obtained a new, later one."""
+    store = tmp_path / "store"
+    case_id = _case_id(_run(store, "seal", str(_beacon_pcap(tmp_path)))[1])
+    _run(store, "retry-timestamps", timestamper=FAKE_TSA["timestamper"])
+    with sqlite3.connect(store / "netforensics.sqlite") as database:
+        database.execute("DROP TRIGGER seals_timestamp_once")
+        database.execute("UPDATE seals SET timestamp_status = 'pending', rfc3161_token = NULL,"
+                         " timestamp_gen_time = NULL, tsa_url = NULL")
+    code, output = _run(store, "verify", case_id, **FAKE_TSA)
+    assert code == EXIT_ERROR and "[FAIL] rfc3161_timestamp" in output
+
+
+def test_a_cut_off_capture_is_analysed_and_the_output_says_so(tmp_path: Path):
+    store, pcap = tmp_path / "store", _beacon_pcap(tmp_path)
+    pcap.write_bytes(pcap.read_bytes()[:-7])
+    code, output = _run(store, "analyze", str(pcap))
+    assert code == EXIT_OK
+    assert re.search(r"^Note       The capture file is incomplete or damaged: after 19 ", output, re.M)
+    assert _cases(store).load(_case_id(output)).capture_note.startswith("The capture file")
 
 
 def test_retry_with_tsa_down_exits_2_and_keeps_seal_pending(tmp_path: Path):
@@ -203,7 +245,7 @@ def test_verify_untouched_case_with_a_tsa_exits_0(tmp_path: Path):
     code, output = _run(store, "verify", case_id, **FAKE_TSA)
     assert code == EXIT_OK, output
     assert "Verdict    INTACT" in output and "[PASS] pcap_digests" in output
-    assert re.search(r"^Anchor     entry 3, hash [0-9a-f]{64} \(GRANTED\)", output, re.M)
+    assert re.search(r"^Anchor     entry 4, hash [0-9a-f]{64} \(GRANTED\)", output, re.M)
 
 
 def test_verify_offline_case_is_incomplete_exit_2(tmp_path: Path):

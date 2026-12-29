@@ -30,6 +30,8 @@ export interface CaseRecord {
   seal: Seal;
   findings: Finding[];
   flow_count: number;
+  /** What of the capture could not be analysed; null when all of it was. */
+  capture_note: string | null;
 }
 
 // Verification (backend/models.py Verdict, CheckResult, VerificationReport).

@@ -25,14 +25,15 @@ def _frame(src_ip: str, dst_ip: str, proto: int, transport: bytes) -> bytes:
 
 
 def tcp_frame(
-    src_ip: str, dst_ip: str, sport: int, dport: int, flags: int = dpkt.tcp.TH_ACK
+    src_ip: str, dst_ip: str, sport: int, dport: int, flags: int = dpkt.tcp.TH_ACK,
+    seq: int = 1,
 ) -> bytes:
-    tcp = dpkt.tcp.TCP(sport=sport, dport=dport, flags=flags)
+    tcp = dpkt.tcp.TCP(sport=sport, dport=dport, flags=flags, seq=seq)
     return _frame(src_ip, dst_ip, dpkt.ip.IP_PROTO_TCP, bytes(tcp))
 
 
-def syn_frame(src_ip: str, dst_ip: str, sport: int, dport: int) -> bytes:
-    return tcp_frame(src_ip, dst_ip, sport, dport, flags=dpkt.tcp.TH_SYN)
+def syn_frame(src_ip: str, dst_ip: str, sport: int, dport: int, seq: int = 1) -> bytes:
+    return tcp_frame(src_ip, dst_ip, sport, dport, flags=dpkt.tcp.TH_SYN, seq=seq)
 
 
 def udp_frame(src_ip: str, dst_ip: str, sport: int, dport: int, payload: bytes = b"") -> bytes:
@@ -41,16 +42,18 @@ def udp_frame(src_ip: str, dst_ip: str, sport: int, dport: int, payload: bytes =
     return _frame(src_ip, dst_ip, dpkt.ip.IP_PROTO_UDP, bytes(udp))
 
 
-def write_timed_pcap(path: Path, packets: list[tuple[float, bytes]]) -> Path:
+def write_timed_pcap(path: Path, packets: list[tuple[float, bytes]],
+                     keep_bytes: int = 65535) -> Path:
     """Write a libpcap file where each packet carries its own epoch timestamp —
-    needed for timing-based detectors (beaconing, scan windows)."""
+    needed for timing-based detectors (beaconing, scan windows). `keep_bytes` cuts every
+    packet the way a capture with a small snapshot length does."""
     with path.open("wb") as fh:
         fh.write(_PCAP_GLOBAL_HEADER)
         for ts, pkt in packets:
             seconds = int(ts)
             micros = int(round((ts - seconds) * 1_000_000))
-            fh.write(struct.pack("<IIII", seconds, micros, len(pkt), len(pkt)))
-            fh.write(pkt)
+            fh.write(struct.pack("<IIII", seconds, micros, len(pkt[:keep_bytes]), len(pkt)))
+            fh.write(pkt[:keep_bytes])
     return path
 
 

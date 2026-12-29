@@ -15,7 +15,8 @@ Findings on ordinary hosts that carried no labelled attack:
 
 Each host is one working day, about 9 hours. The final row is the number to quote. Zero in
 66 does not mean never: at that sample size the true rate could still be up to about 1 host
-in 22 (the "rule of three", 3 / 66).
+in 20 (the "rule of three", 3 / 61: five of the 66 files are damaged in the dataset itself and
+were only partly read, one of them only 1%).
 
 The 19 held-out findings are 17 sightings of one real internet scanner (222.186.50.156, 21
 ports per host in a minute), which are correct, and 2 false alarms: `c2_beacon` MEDIUM on
@@ -37,20 +38,28 @@ The old rules did raise findings on the infected hosts, but never on the botnet'
 
 Behaviour rules (everything except JA3) on captures from another lab, with many malware families:
 
-| | Old rules | New rules |
-|---|---|---|
-| Malware captures with a beacon finding (30 readable) | 2 | 7 |
-| Malware captures with any behaviour finding | 12 | 12 |
-| Normal captures with a false alarm (12) | 4 | 1 |
+| | Old rules | New rules | New rules, parser fixed |
+|---|---|---|---|
+| Malware captures with a beacon finding (31) | 2 | 7 | 12 |
+| Malware captures with any behaviour finding (31) | 12 | 12 | 17 |
+| Normal captures with a false alarm (12) | 4 | 1 | 0 |
+
+**The last column changed no rule or cutoff.** The parser had counted every retry of an
+unanswered connection as a new connection, which broke up the rhythm of beacons calling dead
+servers and invented refused connections. The bug was found by looking at these captures, so
+the gain is a repaired measurement, not an independent test. On the 204 CIC-IDS2018 captures the
+fix changes no finding at all. The first two columns leave out one capture that could not be read.
 
 - **Gained:** Dridex (all four of its servers), Artemis, and three more beacons. WannaCry's
   sweep of port 445 is caught in all 4 captures that scan, as before.
 - **Lost:** three captures the old port-scan rule flagged for reaching 10, 10 and 43 machines in
   10 s, the same pattern that made it flag ordinary browsing. One is the `ctu-120-1-hostscan` sample.
-- **18 of 30 malware captures raise no behaviour finding.** This tool looks for four patterns; much malware
+  Checked flow by flow: none of the three is a scan. Almost every machine contacted answered, and one looks
+  like a web page loading adverts. An ordinary CTU machine reaches 98 hosts the same way.
+- **14 of 31 malware captures raise no behaviour finding.** This tool looks for four patterns; much malware
   shows none of them. A clean result does not mean a clean machine.
-- The one new false alarm: 48 web servers in a minute that refused or ignored the browser.
-- One capture is cut off mid-packet and the parser rejects it (open issue).
+- The one new false alarm came from the retry bug, and is gone.
+- Three captures are cut off or damaged near the end. They are analysed up to that point.
 
 ## JA3 against the real SSLBL list
 

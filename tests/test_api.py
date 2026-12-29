@@ -165,7 +165,8 @@ def test_verify_returns_every_check_and_records_one_entry_plus_anchor(tmp_path: 
     body = client.post(f"/api/cases/{case_id}/verify").json()
     assert body["verdict"] == "intact"
     assert [c["name"] for c in body["checks"]] == [
-        "pcap_digests", "custody_chain", "seal_binding", "rfc3161_timestamp", "chain_head_anchor"]
+        "pcap_digests", "custody_chain", "seal_binding", "findings_record",
+        "rfc3161_timestamp", "chain_head_anchor"]
     assert all(c["passed"] is True and c["evidence"] for c in body["checks"])
     assert body["recorded"] is True and body["record_error"] is None
     assert body["anchor"]["head_index"] == before and body["anchor"]["timestamp_status"] == "granted"

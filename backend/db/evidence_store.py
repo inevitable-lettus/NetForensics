@@ -22,9 +22,12 @@ from pathlib import Path
 
 from backend.db.interfaces import EvidenceMismatchError, validate_case_id
 from backend.evidence.seal import hash_file
+from backend.printable import printable
 
 _SHA256_HEX = re.compile(r"^[0-9a-f]{64}$")
 _READ_ONLY = 0o444
+_MAX_NAME_BYTES = 255  # the limit of common filesystems
+_MAX_SUFFIX_CHARS = 16
 
 
 class EvidenceNotFoundError(LookupError):
@@ -46,6 +49,18 @@ def _require_intact(blob: Path) -> None:
         )
 
 
+def _storable_name(filename: str) -> str:
+    """The upload's own name, made safe to use and record: the basename only (it cannot
+    escape the staging directory), odd characters escaped, and cut to fit the filesystem."""
+    name = printable(Path(filename).name)
+    if name in ("", ".", ".."):
+        return "upload.pcap"
+    suffix = Path(name).suffix if len(Path(name).suffix) <= _MAX_SUFFIX_CHARS else ""
+    kept_bytes = _MAX_NAME_BYTES - len(suffix.encode())
+    stem = name.removesuffix(suffix).encode()[:kept_bytes].decode(errors="ignore")
+    return stem + suffix
+
+
 class ContentAddressedEvidenceStore:
     def __init__(self, root: Path) -> None:
         self.root = root
@@ -56,12 +71,10 @@ class ContentAddressedEvidenceStore:
         self, case_id: str, filename: str, read_chunk: Callable[[], bytes], max_bytes: int
     ) -> Path:
         """Stream an upload into staging. Raises `ValueError` if it exceeds
-        `max_bytes`; the caller cleans up via `discard_staged`. The filename is
-        reduced to its basename so it cannot escape the staging directory."""
+        `max_bytes`; the caller cleans up via `discard_staged`."""
         directory = self.staging / validate_case_id(case_id)
         directory.mkdir(parents=True, exist_ok=False)
-        name = Path(filename).name
-        destination = directory / (name if name not in ("", ".", "..") else "upload.pcap")
+        destination = directory / _storable_name(filename)
         written = 0
         with destination.open("wb") as out:
             while chunk := read_chunk():

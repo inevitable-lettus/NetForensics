@@ -55,14 +55,15 @@ why `verify` prints an `Anchor` line and asks you to keep it.
 
 ## Verification
 
-`verify` runs five checks (all of them, every time) and reports a verdict:
+`verify` runs six checks (all of them, every time) and reports a verdict:
 
 | Check | What it compares |
 |---|---|
 | `pcap_digests` | The stored file's BLAKE3, SHA-256 and size against the seal. |
 | `custody_chain` | Every entry hash and link, and entry 0 against the seal. |
 | `seal_binding` | That entry 0 belongs to this seal. |
-| `rfc3161_timestamp` | The stored token against the pinned authority certificate and the sealed hash. |
+| `findings_record` | The stored findings against the hash recorded in the chain when they were made. |
+| `rfc3161_timestamp` | The stored token against the pinned authority certificate, the sealed hash and the chain's record of the grant. |
 | `chain_head_anchor` | Each anchored head against the chain, and each anchor token. |
 
 Any failed check gives **ALTERED**. Otherwise, any check that cannot run yet (a `PENDING`

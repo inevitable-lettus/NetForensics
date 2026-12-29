@@ -37,9 +37,10 @@ only accepts unmodified grants, and a refusal does not improve by asking again.
 
 from __future__ import annotations
 
+import hashlib
 import re
 import secrets
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -55,10 +56,12 @@ from rfc3161_client import (
 )
 
 from backend.config import Config
+from backend.evidence.custody import CustodyEvent
 from backend.evidence.tsa_client import Timestamper, TsaUnavailableError, request_timestamp
-from backend.models import CheckResult, SealRecord, TimestampStatus
+from backend.models import CheckResult, CustodyEntry, SealRecord, TimestampStatus
 
 CHECK_NAME = "rfc3161_timestamp"
+GRANT_EVENT = "timestamp"
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 # DER of AlgorithmIdentifier { id-sha256 (2.16.840.1.101.3.4.2.1), NULL }. Fixed bytes:
@@ -290,6 +293,32 @@ def check_seal_timestamp(
         f"(its clock; this system logged receipt at {seal.received_at.isoformat()}); the "
         "signature verifies with the pinned TSA certificate.",
     )
+
+
+def grant_event(case_id: str, seal: SealRecord) -> CustodyEvent:
+    """The custody event the caller appends once a seal's token is stored. It pins which
+    token was granted, so the token cannot later be removed or swapped unnoticed."""
+    return CustodyEvent(
+        case_id, GRANT_EVENT,
+        f"Trusted timestamp stored: {seal.tsa_url} signed the seal at {seal.timestamp_gen_time}.",
+        {"token_sha256": _token_digest(seal)})
+
+
+def _token_digest(seal: SealRecord) -> str:
+    return hashlib.sha256(seal.rfc3161_token or b"").hexdigest()
+
+
+def grant_problem(seal: SealRecord, entries: Sequence[CustodyEntry]) -> str | None:
+    """What contradicts the chain's record of the granted token, or None. Cases stamped
+    before grants were recorded have no such entry, and nothing to contradict."""
+    for entry in entries:
+        if entry.event_type != GRANT_EVENT or entry.payload.get("token_sha256") == _token_digest(seal):
+            continue
+        if not seal.rfc3161_token:
+            return f"custody entry {entry.index} records a granted token, but the seal holds none"
+        return (f"the seal's token hashes to {_token_digest(seal)}, but custody entry "
+                f"{entry.index} recorded {entry.payload.get('token_sha256')}")
+    return None
 
 
 def _inconsistency(seal: SealRecord) -> str | None:

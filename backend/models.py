@@ -229,3 +229,5 @@ class CaseRecord:
     seal: SealRecord
     findings: tuple[Finding, ...]
     flow_count: int           # generic (TCP/UDP) flows parsed — context for the report
+    # What of the capture could not be analysed (cut off, damaged); None = all of it was.
+    capture_note: str | None = None

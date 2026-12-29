@@ -74,11 +74,14 @@ def finding_to_row(case_id: str, position: int, finding: Finding) -> tuple[Any, 
 
 def finding_from_row(row: tuple[Any, ...]) -> Finding:
     _case_id, _position, detector, what, why, supporting, evidence, severity = row
+    supporting_data = json.loads(supporting)
+    if not isinstance(supporting_data, dict):
+        raise ValueError("a finding's measurements are not a table of names and values")
     return Finding(
         detector=detector,
         what=what,
         why=why,
-        supporting_data=json.loads(supporting),
+        supporting_data=supporting_data,
         evidence=evidence,
         severity=Severity(severity),
     )

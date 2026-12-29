@@ -8,7 +8,7 @@ What the tool accepts, and what it deliberately leaves out. Reasons are in
 
 | Limit | Value |
 |---|---|
-| File type | Classic libpcap `.pcap` (microsecond or nanosecond timestamps, either byte order) and `.pcapng` (first interface's link type). |
+| File type | Classic libpcap `.pcap` (microsecond or nanosecond timestamps, either byte order) and `.pcapng`. A file cut off or damaged part-way is analysed up to that point, with a note. |
 | Size | 512 MiB. |
 | Link and network layers | Ethernet (with VLAN tags), Linux cooked capture, raw IP; IPv4 and IPv6. Other link types are refused with their number. |
 | Transport | TCP and UDP. |

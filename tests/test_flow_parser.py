@@ -47,7 +47,7 @@ def test_new_syn_on_same_five_tuple_starts_a_new_flow(tmp_path: Path):
         [
             (BASE, syn_frame("10.0.0.5", "10.0.0.9", 40000, 443)),
             (BASE + 1, tcp_frame("10.0.0.5", "10.0.0.9", 40000, 443)),
-            (BASE + 60, syn_frame("10.0.0.5", "10.0.0.9", 40000, 443)),
+            (BASE + 60, syn_frame("10.0.0.5", "10.0.0.9", 40000, 443, seq=2)),
         ],
     )
     flows = parse_flows(str(pcap))
@@ -120,3 +120,41 @@ def test_accepted_without_data_is_not_a_reply(tmp_path: Path):
     packets = [(BASE, _SYN), (BASE + 0.1, _SYN_ACK)]
     (flow,) = parse_flows(str(write_timed_pcap(tmp_path / "a.pcap", packets)))
     assert (flow.features.answered, flow.features.replied_with_data) == (True, False)
+
+
+def test_a_syn_sent_again_is_the_same_attempt(tmp_path: Path):
+    """Nobody answers, so the system retries after 1 s and 3 s: one attempt, not three."""
+    packets = [(BASE + gap, syn_frame("10.0.0.5", "10.0.0.9", 40000, 443, seq=7))
+               for gap in (0, 1, 3)]
+    (flow,) = parse_flows(str(write_timed_pcap(tmp_path / "a.pcap", packets)))
+    assert flow.features.packet_count == 3 and not flow.features.answered
+
+
+def test_a_packet_recorded_twice_does_not_invent_a_refused_connection(tmp_path: Path):
+    packets = [(BASE, _SYN), (BASE + 0.001, _SYN_ACK), (BASE + 0.002, _SYN), (BASE + 0.003, _SYN_ACK)]
+    (flow,) = parse_flows(str(write_timed_pcap(tmp_path / "a.pcap", packets)))
+    assert flow.features.answered
+
+
+@pytest.mark.parametrize("first", [
+    _SYN_ACK,
+    _RESET,
+    tcp_payload_frame("10.0.0.9", "10.0.0.5", 443, 40000, b"page"),
+], ids=["syn-ack", "reset", "data"])
+def test_a_reply_seen_first_does_not_make_the_server_the_initiator(tmp_path: Path, first: bytes):
+    (flow,) = parse_flows(str(write_timed_pcap(tmp_path / "a.pcap", [(BASE, first)])))
+    assert (flow.src_ip, flow.dst_ip, flow.dst_port) == ("10.0.0.5", "10.0.0.9", 443)
+
+
+def test_a_client_packet_seen_first_keeps_the_client_as_initiator(tmp_path: Path):
+    ack = tcp_frame("10.0.0.5", "10.0.0.9", 40000, 443)
+    (flow,) = parse_flows(str(write_timed_pcap(tmp_path / "a.pcap", [(BASE, ack)])))
+    assert flow.src_ip == "10.0.0.5"
+
+
+def test_flow_size_is_the_network_size_when_the_capture_kept_only_headers(tmp_path: Path):
+    """Cut to 68 bytes, every packet would look the same size: false support for a beacon."""
+    frame = tcp_payload_frame("10.0.0.5", "10.0.0.9", 40000, 443, b"y" * 900)
+    pcap = write_timed_pcap(tmp_path / "a.pcap", [(BASE, frame)], keep_bytes=68)
+    (flow,) = parse_flows(str(pcap))
+    assert flow.features.byte_count == len(frame)

@@ -68,22 +68,25 @@ This is the real product. Make tamper-evidence *genuine*, not cosmetic.
 
 ### Integrity verification (the headline flow)
 **Decided and built (issues #12 and #4, `backend/evidence/verify.py`).** Verification
-reads the stored case and runs five checks, always all of them:
+reads the stored case and runs six checks, always all of them:
 
 1. `pcap_digests`: re-hash the stored pcap (BLAKE3, SHA-256, size) and compare with the seal.
 2. `custody_chain`: recompute every entry hash, check each link, and check entry 0 against
    the seal.
 3. `seal_binding`: entry 0 belongs to this seal (its genesis hash is recomputed from the seal).
-4. `rfc3161_timestamp`: the stored token still verifies against the pinned TSA
-   certificate and covers the sealed hash.
-5. `chain_head_anchor`: every anchored chain head still exists with the same hash, and its
+4. `findings_record`: the stored findings, flow count and capture note still hash to the value
+   the `analyze` custody entry recorded.
+5. `rfc3161_timestamp`: the stored token still verifies against the pinned TSA
+   certificate, covers the sealed hash, and is the one the `timestamp` custody entry recorded.
+6. `chain_head_anchor`: every anchored chain head still exists with the same hash, and its
    TSA token verifies. This is what catches entries cut from the end of the chain.
 
 Verdict: any failed check gives **ALTERED**; otherwise any check not yet possible (a
 `PENDING` timestamp or anchor) gives **INCOMPLETE**; otherwise **INTACT**. INTACT means
 "matches the seal and an independent timestamp", not "admissible". Entries after the latest
 anchor rest on the chain alone; the evidence sentence says how many. An ALTERED case is
-never written to, so the damage stays exactly as found.
+never written to, so the damage stays exactly as found. A stored row that cannot be read back is
+reported as ALTERED through a single `stored_record` check.
 
 > **Live proof:** `python -m backend.cli tamper-demo <pcap>` seals a copy in a throwaway
 > store, verifies, flips one bit of the stored copy, and verifies again: the verdict goes

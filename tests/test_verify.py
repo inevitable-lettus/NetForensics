@@ -19,19 +19,25 @@ from backend.config import CONFIG
 from backend.db.anchor_log import SqliteAnchorLog
 from backend.evidence.anchor import ANCHOR_EVENT, anchor_event, check_anchors, take_anchor
 from backend.evidence.custody import CustodyEvent, build_entry
+from backend.evidence.findings_record import DIGEST_KEY, findings_digest, findings_summary
 from backend.evidence.seal import seal_pcap
-from backend.evidence.timestamp import TimestampInvalidError
+from backend.evidence.timestamp import TimestampInvalidError, grant_event
 from backend.evidence.tsa_client import TsaUnavailableError
 from backend.evidence.verify import verdict_for, verification_event, verify_case
 from backend.models import (
+    CaseRecord,
     CheckResult,
     CustodyEntry,
+    Finding,
     SealRecord,
+    Severity,
     TimestampStatus,
     Verdict,
 )
 
 CASE = "a" * 32
+FINDING = Finding("c2_beacon", "10.0.0.5 -> 203.0.113.7", "too regular", {"cv": 0.05, "count": 30},
+                  "CV 0.05", Severity.HIGH)
 T0 = datetime(2026, 11, 9, 10, 0, tzinfo=timezone.utc)
 GEN = datetime(2026, 11, 9, 10, 0, 5, tzinfo=timezone.utc)
 TSA = CONFIG.evidence.tsa_url
@@ -58,15 +64,18 @@ def _granted(seal: SealRecord) -> SealRecord:
 
 class Case:
     """A sealed blob, a custody chain with one anchor (entry 2, anchored by entry 3)
-    and a verify event after it: ingest, finding, finding, anchor, verify."""
+    and a verify event after it: ingest, analyze, timestamp, anchor, verify."""
 
     def __init__(self, tmp_path: Path) -> None:
         self.blob = tmp_path / "blob.pcap"
         self.blob.write_bytes(bytes(range(256)) * 4)
         self.seal = _granted(seal_pcap(str(self.blob)))
         self.entries: list[CustodyEntry] = []
-        for kind in ("ingest", "finding", "finding"):
-            self.append(CustodyEvent(CASE, kind, f"{kind} event", {"n": len(self.entries)}))
+        self.record = CaseRecord(CASE, self.seal, (FINDING,), 3)
+        self.append(CustodyEvent(CASE, "ingest", "ingest event", {"n": 0}))
+        self.append(CustodyEvent(CASE, "analyze", "analyze event",
+                                 {DIGEST_KEY: findings_digest(self.record)}))
+        self.append(grant_event(CASE, self.seal))
         self.anchors = [take_anchor(self.entries[-1], T0, _fake_timestamper, TSA)]
         self.append(anchor_event(self.anchors[0]))
         self.append(CustodyEvent(CASE, "verify", "Case verified: INTACT.", {}))
@@ -76,10 +85,10 @@ class Case:
         self.entries.append(build_entry(self.seal, prev, event, T0 + timedelta(len(self.entries))))
 
     def verify(self, **changes):
-        inputs = {"seal": self.seal, "entries": self.entries, "anchors": self.anchors,
+        inputs = {"record": self.record, "entries": self.entries, "anchors": self.anchors,
                   "blob_path": self.blob} | changes
-        return verify_case(inputs["seal"], inputs["entries"], inputs["anchors"],
-                           inputs["blob_path"], CASE, CONFIG, verify_token=_fake_verify)
+        return verify_case(inputs["record"], inputs["entries"], inputs["anchors"],
+                           inputs["blob_path"], CONFIG, verify_token=_fake_verify)
 
 
 @pytest.fixture
@@ -91,8 +100,8 @@ def _by_name(report) -> dict[str, CheckResult]:
     return {check.name: check for check in report.checks}
 
 
-ALL_CHECKS = ["pcap_digests", "custody_chain", "seal_binding", "rfc3161_timestamp",
-              "chain_head_anchor"]
+ALL_CHECKS = ["pcap_digests", "custody_chain", "seal_binding", "findings_record",
+              "rfc3161_timestamp", "chain_head_anchor"]
 
 
 # --------------------------------------------------------------------------- #
@@ -112,10 +121,11 @@ def test_untouched_case_is_intact_and_every_check_ran_in_order(case: Case):
 def test_untouched_case_with_pending_timestamps_is_incomplete(case: Case):
     seal = replace(case.seal, timestamp_status=TimestampStatus.PENDING, rfc3161_token=None,
                    timestamp_gen_time=None, tsa_url=None)
-    case.seal = seal
+    case.seal, case.record = seal, replace(case.record, seal=seal)
     case.entries.clear()
-    for kind in ("ingest", "finding"):
-        case.append(CustodyEvent(CASE, kind, kind, {}))
+    case.append(CustodyEvent(CASE, "ingest", "ingest", {}))
+    case.append(CustodyEvent(CASE, "analyze", "analyze",
+                             {DIGEST_KEY: findings_digest(case.record)}))
     case.anchors = [take_anchor(case.entries[-1], T0, None, TSA)]
     case.append(anchor_event(case.anchors[0]))
     checks = _by_name(report := case.verify())
@@ -155,12 +165,46 @@ def _truncate_past_anchor(case: Case) -> dict:
     return {"entries": case.entries[:2]}  # entry 2 was anchored; 2, 3 and 4 are cut
 
 
+def _with_seal(case: Case, **changes) -> dict:
+    return {"record": replace(case.record, seal=replace(case.seal, **changes))}
+
+
+def _reset_to_pending(case: Case) -> dict:
+    return _with_seal(case, timestamp_status=TimestampStatus.PENDING, rfc3161_token=None,
+                      timestamp_gen_time=None, tsa_url=None)
+
+
+def _edit_finding(case: Case) -> dict:
+    return {"record": replace(case.record, findings=(replace(FINDING, evidence="CV 0.90"),))}
+
+
+def _delete_finding(case: Case) -> dict:
+    return {"record": replace(case.record, findings=())}
+
+
+def _edit_measurement(case: Case) -> dict:
+    edited = replace(FINDING, supporting_data={"cv": 0.9, "count": 30})
+    return {"record": replace(case.record, findings=(edited,))}
+
+
+def _edit_flow_count(case: Case) -> dict:
+    return {"record": replace(case.record, flow_count=99_999)}
+
+
+def _drop_capture_note(case: Case) -> dict:
+    """The chain recorded that the capture was cut off; the note is then removed."""
+    noted = replace(case.record, capture_note="cut off after 5 packets")
+    entries = [build_entry(case.seal, None, CustodyEvent(
+        CASE, "analyze", "analysed", {DIGEST_KEY: findings_digest(noted)}), T0)]
+    return {"entries": entries, "anchors": []}
+
+
 def _wrong_seal(case: Case) -> dict:
-    return {"seal": replace(case.seal, pcap_filename="other.pcap")}
+    return _with_seal(case, pcap_filename="other.pcap")
 
 
 def _mutate_seal_token(case: Case) -> dict:
-    return {"seal": replace(case.seal, rfc3161_token=case.seal.rfc3161_token + b"x")}
+    return _with_seal(case, rfc3161_token=case.seal.rfc3161_token + b"x")
 
 
 def _mutate_anchor_token(case: Case) -> dict:
@@ -180,13 +224,19 @@ def _missing_blob(case: Case) -> dict:
     (_flip_byte, {"pcap_digests"}),
     (_grow, {"pcap_digests"}),
     (_edit_entry, {"custody_chain"}),
-    (_delete_middle, {"custody_chain", "chain_head_anchor"}),  # anchored entry moved
+    (_delete_middle, {"custody_chain", "chain_head_anchor", "findings_record"}),  # the analyze entry
     (_truncate_past_anchor, {"chain_head_anchor"}),
     (_wrong_seal, {"custody_chain", "seal_binding"}),
     (_mutate_seal_token, {"rfc3161_timestamp"}),
     (_mutate_anchor_token, {"chain_head_anchor"}),
     (_drop_anchor_record, {"chain_head_anchor"}),
     (_missing_blob, {"pcap_digests"}),
+    (_reset_to_pending, {"rfc3161_timestamp"}),
+    (_edit_finding, {"findings_record"}),
+    (_delete_finding, {"findings_record"}),
+    (_edit_measurement, {"findings_record"}),
+    (_edit_flow_count, {"findings_record"}),
+    (_drop_capture_note, {"findings_record"}),
 ])
 def test_tamper_matrix(case: Case, tamper, failing: set[str]):
     report = case.verify(**tamper(case))
@@ -234,7 +284,7 @@ def test_a_check_that_raises_fails_instead_of_being_skipped(case: Case):
     def broken(token: bytes, sha256_hex: str) -> datetime:
         raise RuntimeError("certificate store unreadable")
 
-    report = verify_case(case.seal, case.entries, case.anchors, case.blob, CASE, CONFIG,
+    report = verify_case(case.record, case.entries, case.anchors, case.blob, CONFIG,
                          verify_token=broken)
     checks = _by_name(report)
     assert report.verdict is Verdict.ALTERED
@@ -244,7 +294,7 @@ def test_a_check_that_raises_fails_instead_of_being_skipped(case: Case):
 
 
 def test_default_verifier_checks_tokens_with_the_pinned_certificates(case: Case):
-    report = verify_case(case.seal, case.entries, case.anchors, case.blob, CASE, CONFIG)
+    report = verify_case(case.record, case.entries, case.anchors, case.blob, CONFIG)
     checks = _by_name(report)
     assert checks["rfc3161_timestamp"].passed is False  # a stand-in token is not a TSA reply
     assert checks["chain_head_anchor"].passed is False
@@ -256,6 +306,17 @@ def test_tamper_demo_scenario_is_fast(case: Case):
     _flip_byte(case)
     assert case.verify().verdict is Verdict.ALTERED
     assert time.monotonic() - started < 10
+
+
+def test_a_case_from_before_findings_were_hashed_is_checked_as_far_as_possible(case: Case):
+    """Older chains hold only a summary: a match is not a full pass, a mismatch still fails."""
+    summary = {"findings": findings_summary(case.record), "flow_count": 3}
+    entries = [build_entry(case.seal, None, CustodyEvent(CASE, "analyze", "old", summary), T0)]
+    old = _by_name(case.verify(entries=entries, anchors=[]))["findings_record"]
+    assert old.passed is None and "evidence text cannot be checked" in old.evidence
+    planted = replace(case.record, findings=(FINDING, FINDING))
+    edited = _by_name(case.verify(record=planted, entries=entries, anchors=[]))["findings_record"]
+    assert edited.passed is False
 
 
 # --------------------------------------------------------------------------- #

@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from pathlib import Path
 
 import dpkt
 
 from backend.parse.capture import decode_frame, iter_packets
+from backend.parse.capture_file import RawFrame
 from backend.parse.capture_parser import parse_capture
 from backend.parse.dns_parser import parse_dns_flows
 from backend.parse.flow_parser import parse_flows
@@ -20,6 +22,10 @@ from tests.fixtures.packets import (
 V6_CLIENT, V6_SERVER = "2001:db8::5", "2001:db8::443"
 
 
+def _raw(link_type: int, data: bytes) -> RawFrame:
+    return RawFrame(link_type, datetime(2026, 1, 1, tzinfo=timezone.utc), data, len(data))
+
+
 def _v6_syn(sport: int = 40000) -> bytes:
     tcp = dpkt.tcp.TCP(sport=sport, dport=443, flags=dpkt.tcp.TH_SYN)
     return ipv6_frame(V6_CLIENT, V6_SERVER, tcp, dpkt.ip.IP_PROTO_TCP)
@@ -32,7 +38,7 @@ def _dns_query_payload(name: str) -> bytes:
 
 
 def test_ipv6_tcp_is_decoded_with_text_addresses():
-    packet = decode_frame(1, 1.0, _v6_syn())
+    packet = decode_frame(_raw(1, _v6_syn()))
     assert (packet.src_ip, packet.dst_ip, packet.dst_port) == (V6_CLIENT, V6_SERVER, 443)
     assert packet.opens_connection
 
@@ -72,9 +78,9 @@ def test_linux_cooked_capture_is_decoded(tmp_path: Path):
 
 def test_non_ip_and_non_tcp_udp_frames_are_skipped():
     icmp = _frame("10.0.0.5", "10.0.0.9", dpkt.ip.IP_PROTO_ICMP, bytes(dpkt.icmp.ICMP()))
-    assert decode_frame(1, 1.0, icmp) is None
-    assert decode_frame(1, 1.0, b"\x00" * 10) is None
-    assert decode_frame(999, 1.0, syn_frame("10.0.0.5", "10.0.0.9", 1, 2)) is None
+    assert decode_frame(_raw(1, icmp)) is None
+    assert decode_frame(_raw(1, b"\x00" * 10)) is None
+    assert decode_frame(_raw(999, syn_frame("10.0.0.5", "10.0.0.9", 1, 2))) is None
 
 
 def test_single_pass_matches_the_separate_parsers(tmp_path: Path):

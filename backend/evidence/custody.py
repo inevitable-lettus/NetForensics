@@ -124,7 +124,9 @@ def utc_text(moment: datetime) -> str:
     return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
 
-def _tagged_hash(tag: str, body: dict[str, object]) -> str:
+def tagged_hash(tag: str, body: dict[str, object]) -> str:
+    """H( UTF8(tag) || 0x00 || UTF8(canonical_json(body)) ); a tag per kind of record keeps
+    one kind's digest from ever standing in for another's."""
     hasher = hashlib.new(HASH_NAME)
     hasher.update(tag.encode("utf-8") + b"\x00" + canonical_json(body).encode("utf-8"))
     return hasher.hexdigest()
@@ -141,7 +143,7 @@ def genesis_prev_hash(seal: SealRecord) -> str:
         "received_at": utc_text(seal.received_at),
         "sha256_hash": seal.sha256_hash,
     }
-    return _tagged_hash(GENESIS_TAG, body)
+    return tagged_hash(GENESIS_TAG, body)
 
 
 def compute_entry_hash(entry: CustodyEntry) -> str:
@@ -155,7 +157,7 @@ def compute_entry_hash(entry: CustodyEntry) -> str:
         "prev_hash": entry.prev_hash,
         "timestamp": utc_text(entry.timestamp),
     }
-    return _tagged_hash(ENTRY_TAG, body)
+    return tagged_hash(ENTRY_TAG, body)
 
 
 # --------------------------------------------------------------------------- #

@@ -1,8 +1,8 @@
 $ python -m backend.cli --offline analyze sample-pcaps/synthetic-port-scan.pcap
 Case       <case-id>
 File       synthetic-port-scan.pcap (14024 bytes)
-BLAKE3     815b7beac79690b4e711ae85017b7114b414d17195551145825b227c88251d7f
-SHA-256    798bbab0c5a7db6d60f9121ac2f6e88cb101c2d65401728337e7ebf739880c9b
+BLAKE3     ad3f0710dcd204771ffecc92facda2a944224455cc15475e6d27cae230fe1d70
+SHA-256    cd7e4bc81a0ba83b3676c6cfe6cb3d96aaebc19dcc9df460c54aba36004cbffa
 Received   <time>
 Timestamp  PENDING (retry later: python -m backend.cli retry-timestamps)
 Flows      200

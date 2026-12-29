@@ -30,6 +30,7 @@ export function CaseView({ record }: { record: CaseRecord }) {
           <FileIcon /> PDF report
         </a>
       </header>
+      {record.capture_note && <p className="note" role="status">{record.capture_note}</p>}
       <div className="tabs" role="tablist" aria-label="Case views">
         {TABS.map(({ id, label }) => (
           <button

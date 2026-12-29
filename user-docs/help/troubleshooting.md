@@ -67,7 +67,10 @@ Exit code 1. At least one check failed. **Do not run anything that writes to the
    (altered, wrong link, wrong index).
 4. `chain_head_anchor` fails: an anchored entry is missing or has a different hash; entries may
    have been removed from the end.
-5. Record that you ran `verify` and what it said; an ALTERED case is left unchanged, so the
+5. `findings_record` fails: the findings, flow count or capture note in the database are not the
+   ones the analysis produced. Seal the capture again to see the real ones.
+6. `stored_record` fails: a database row cannot be read back. The error names it.
+7. Record that you ran `verify` and what it said; an ALTERED case is left unchanged, so the
    chain itself will not hold that fact.
 
 An ALTERED verdict says the evidence **no longer matches its seal**. It does not say who

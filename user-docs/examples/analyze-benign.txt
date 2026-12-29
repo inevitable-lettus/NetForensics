@@ -1,8 +1,8 @@
 $ python -m backend.cli --offline analyze sample-pcaps/synthetic-benign.pcap
 Case       <case-id>
 File       synthetic-benign.pcap (4508 bytes)
-BLAKE3     2729e76fdac2de35e6f43e20925709510fb86c4450d80f698c1d63a6d7262fa6
-SHA-256    2505bbe9034ad0951453a189e7458bc3710d3e9f54c1ff80748d77ce54fcd6ff
+BLAKE3     6e132e2246b3c259c5a7a27127fdb049db1d6470f031e12fe330f302a206295c
+SHA-256    cd31adf51da74c2999c645c7753ee57010b5f47b65ac430b354a231b04365b31
 Received   <time>
 Timestamp  PENDING (retry later: python -m backend.cli retry-timestamps)
 Flows      26

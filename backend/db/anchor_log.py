@@ -4,6 +4,7 @@ checks a token or a hash — verification does that."""
 
 from __future__ import annotations
 
+import sqlite3
 from datetime import datetime
 from pathlib import Path
 
@@ -34,11 +35,15 @@ class SqliteAnchorLog:
     def anchors(self, case_id: str) -> tuple[ChainAnchor, ...]:
         validate_case_id(case_id)
         with sqlite_db.connect(self.db_path) as connection:
-            rows = connection.execute(
-                f"SELECT {_COLUMNS} FROM chain_anchors WHERE case_id = ? ORDER BY head_index",
-                (case_id,),
-            ).fetchall()
-        return tuple(_from_row(row) for row in rows)
+            return read_anchors(connection, case_id)
+
+
+def read_anchors(connection: sqlite3.Connection, case_id: str) -> tuple[ChainAnchor, ...]:
+    rows = connection.execute(
+        f"SELECT {_COLUMNS} FROM chain_anchors WHERE case_id = ? ORDER BY head_index",
+        (case_id,),
+    ).fetchall()
+    return tuple(_from_row(row) for row in rows)
 
 
 def _from_row(row: tuple[object, ...]) -> ChainAnchor:
