@@ -152,6 +152,37 @@ def test_a_client_packet_seen_first_keeps_the_client_as_initiator(tmp_path: Path
     assert flow.src_ip == "10.0.0.5"
 
 
+_CLIENT_ACK = tcp_frame("10.0.0.5", "10.0.0.9", 40000, 443)
+_SERVER_ACK = tcp_frame("10.0.0.9", "10.0.0.5", 443, 40000)
+_CLIENT_KEEP_ALIVE_BYTE = tcp_payload_frame("10.0.0.5", "10.0.0.9", 40000, 443, b"\x00")
+_CLIENT_FIN = tcp_frame("10.0.0.5", "10.0.0.9", 40000, 443, dpkt.tcp.TH_FIN)
+_SERVER_BARE_RESET = tcp_frame("10.0.0.9", "10.0.0.5", 443, 40000, dpkt.tcp.TH_RST)
+
+
+@pytest.mark.parametrize(("frames", "already_open"), [
+    ([_CLIENT_ACK, _SERVER_ACK], True),
+    ([_SERVER_ACK, _CLIENT_ACK], True),
+    ([_CLIENT_KEEP_ALIVE_BYTE, _SERVER_ACK], True),
+    ([_CLIENT_ACK, _SERVER_BARE_RESET], False),
+    ([_CLIENT_ACK, _RESET], False),
+    ([_CLIENT_ACK], False),
+    ([_CLIENT_FIN, _RESET], False),
+    ([_SYN, _SYN_ACK, _CLIENT_ACK, _SERVER_ACK], False),
+    ([_SYN_ACK, _CLIENT_ACK, _SERVER_ACK], False),
+    ([_CLIENT_ACK, _SYN_ACK, _SERVER_ACK], False),
+    ([_UDP_ASK, udp_frame("10.0.0.9", "10.0.0.5", 53, 40000, b"reply")], False),
+], ids=["client-keep-alive", "server-keep-alive", "one-byte-keep-alive", "ack-scan",
+        "ack-scan-reset-ack", "ack-scan-ignored", "fin-scan", "opening-seen",
+        "opening-half-seen", "opening-out-of-order", "udp"])
+def test_already_open_needs_a_live_acknowledgement_and_no_opening(
+    tmp_path: Path, frames: list[bytes], already_open: bool
+):
+    packets = [(BASE + i * 0.1, frame) for i, frame in enumerate(frames)]
+    (flow,) = parse_flows(str(write_timed_pcap(tmp_path / "a.pcap", packets)))
+    assert flow.features.already_open is already_open
+    assert flow.features.answered or not already_open
+
+
 def test_flow_size_is_the_network_size_when_the_capture_kept_only_headers(tmp_path: Path):
     """Cut to 68 bytes, every packet would look the same size: false support for a beacon."""
     frame = tcp_payload_frame("10.0.0.5", "10.0.0.9", 40000, 443, b"y" * 900)

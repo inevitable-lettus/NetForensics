@@ -32,7 +32,10 @@ def _group_by_src(flows: Sequence[Flow]) -> dict[str, list[Flow]]:
 def _is_fruitless(flow: Flow, web_ports: Sequence[int]) -> bool:
     """The attempt was refused or ignored, or was accepted and then nothing was said (a
     probe that only wanted to know whether the port is open). Multicast never counts:
-    nobody is expected to answer it."""
+    nobody is expected to answer it. Nor does a connection that was open before the capture
+    started: it is not an attempt, and what was said earlier was not recorded."""
+    if flow.features.already_open:
+        return False
     if ipaddress.ip_address(flow.dst_ip).is_multicast:
         return False
     if not flow.features.answered:

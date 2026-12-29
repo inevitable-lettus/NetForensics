@@ -147,7 +147,10 @@ Each is a transparent rule, not a model.
 - **Method:** per source, count only **fruitless** connections: refused or ignored (no
   SYN-ACK, no data back), or accepted and then left without a reply. The second kind does not
   count on `web_ports` (80, 443), where browsers open spare connections they never use.
-  Multicast destinations are left out.
+  Multicast destinations are left out, and so are connections **already open** when the capture
+  started: no opening was recorded, but the contacted side sent an ACK without a reset. A machine
+  that does not have the connection answers with a reset, so scans that send no SYN (nmap's ACK,
+  FIN, NULL and Xmas modes) still count.
 - **Fires when**, within 60 s (`window_secs`): at least 20 different ports on one host
   (`distinct_ports_threshold`), at least 20 different hosts on one port
   (`distinct_hosts_threshold`), or at least 50 different host-and-port pairs in total
@@ -156,9 +159,7 @@ Each is a transparent rule, not a model.
 - **Why fruitless only:** a web page can reach 100 servers in seconds, but they accept and
   reply.
 - **Limits:** a capture holding only one direction of traffic makes every connection look
-  unanswered; a sweep of port 80 or 443 where nearly every target accepts is missed. **Known
-  bug:** 20 or more connections to one port that were already open and idle when the capture
-  started can raise a false finding, because bare keep-alives do not count as an answer.
+  unanswered; a sweep of port 80 or 443 where nearly every target accepts is missed.
 
 ### 4. JA3 fingerprinting
 - **Method:** Compute the **JA3** fingerprint of the TLS handshake; match against the
@@ -194,7 +195,7 @@ Each is a transparent rule, not a model.
 | Outside bots knocking on the host | Perfectly timed password guessing | Inbound connections (public to private) are ignored by the beacon detector |
 | Browsing many servers | Wide fan-out | Only fruitless connections are counted |
 | One-direction capture | Every connection looks unanswered | None built; check the capture holds both directions |
-| Connections already idle when the capture starts | Only keep-alives are seen, so they look unanswered | None built (handoff risk 14); compare the finding with the capture's start time |
+| Connections already idle when the capture starts | Only keep-alives are seen, never an opening or data | Left out once the contacted side acknowledges without a reset |
 | Any borderline finding | - | Every alert shows its evidence so a human analyst can dismiss it. **The human stays in the loop.** |
 
 Thresholds live in `backend/config.py`. Changing one needs fresh captures: every evaluation

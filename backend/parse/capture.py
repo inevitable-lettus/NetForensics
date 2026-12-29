@@ -56,6 +56,13 @@ class Packet:
         """TCP ACK: every packet of a conversation except its very first."""
         return bool(self.tcp_flags & dpkt.tcp.TH_ACK)
 
+    @property
+    def confirms_open_connection(self) -> bool:
+        """TCP ACK without SYN or RST. A machine that does not have the connection answers
+        a stray packet with a reset, so only one that has it open sends this."""
+        others = dpkt.tcp.TH_SYN | dpkt.tcp.TH_RST
+        return self.acknowledges and not self.tcp_flags & others
+
 
 def _ip_layer(link_type: int, buf: bytes) -> object | None:
     """The IPv4/IPv6 layer of one frame for the capture's link type, or None."""

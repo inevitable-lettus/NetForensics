@@ -190,6 +190,7 @@ language, no code) → user researches + writes it → user asks for help only i
 | 11 | **Interim JSON case store** | `CaseStore` keeps one JSON file per case until the SQLite append-only store (Phase 3 step 6); no tamper-evidence there yet. | RESOLVED by step 6 (PR #13): SQLite append-only tables + triggers; tamper-evidence itself comes from the custody chain (#10) + anchoring (#12). |
 | 12 | **Stale README status** | README listed the upload API, orchestrator, PDF and frontend as unbuilt and said 60 tests; suite is 92. | RESOLVED (#8): README status, layout and run instructions match `main`. |
 | 13 | **Evaluation breadth** | 14 of 31 CTU malware captures raise no behaviour finding; two shared JA3 entries match clean hosts (rated LOW since 2026-12-25). All evaluation splits have now been seen, so any threshold change needs fresh captures. | OPEN |
+| 14 | **Idle connections can look like a port scan** | 20 or more connections to one port, already open and idle when the capture started, raised a false `port_scan`. | RESOLVED 2026-12-29: `flow_parser` marks them `already_open` and the port-scan detector leaves them out. |
 
 ## Session log
 
