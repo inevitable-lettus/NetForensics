@@ -8,9 +8,9 @@ trusted timestamp + append-only chain of custody → forensic PDF report).
 Personal portfolio project — no deadline. Point is learning the security concepts and
 building something demonstrably solid, not just shipping fast.
 
-**The differentiator is the evidence-integrity layer, not the detection.** Zeek/Suricata
-already detect these patterns; nobody else seals the evidence and proves to a court it
-was not altered. Invest there.
+**The differentiator is the evidence-integrity layer, not the detection.** Zeek and
+Suricata already detect these patterns; they do not seal the evidence or let a third party
+check that it was not altered. Invest there.
 
 ## Guiding principle
 
@@ -19,8 +19,8 @@ was not altered. Invest there.
 > in a court of law.
 
 This governs every design choice — most importantly, **why there is no ML/LLM core**:
-"the AI flagged it" does not survive cross-examination; "this subdomain has entropy 4.2
-where benign sits near 2.5" does.
+"the AI flagged it" does not survive cross-examination; "120 different coded-looking names
+under one domain in a minute, where the cutoff is 10" does.
 
 ## Read this first
 
@@ -29,13 +29,15 @@ current build state, what to do next, and open decisions.
 
 | Doc | What it holds |
 |---|---|
-| [`docs/handoff.md`](docs/handoff.md) | **Living state** — current phase, done/next, open risks, session log. Read first. |
+| [`docs/handoff.md`](docs/handoff.md) | **Living state** — current state, next steps, open risks, last five log entries. Read first. |
 | [`docs/architecture.md`](docs/architecture.md) | System structure — pipeline, stack, data flow, repo layout, dependency risks. |
 | [`docs/logic.md`](docs/logic.md) | Business rules — detector formulas/thresholds, evidence-layer mechanics, explainability contract. |
+| [`docs/evaluation.md`](docs/evaluation.md) | Measured false alarms and misses on real captures. Quote numbers from here only. |
+| [`docs/plan.md`](docs/plan.md) | Build phases, what is left, and why that order. |
 | [`docs/dev-notes.md`](docs/dev-notes.md) | **Brief plain-language explanations for the human** — what each built piece does, the key concept, one short worked example, and its limits. |
 
-The earliest proposal draft and a flow diagram exist locally (git-ignored, not published)
-as historical source material — the docs above are the authoritative, extracted versions.
+[`docs/archive/`](docs/archive/handoff-history.md) holds old session logs and early notes.
+History only: never take a threshold, count or rule from it.
 
 ## Hard rules
 
@@ -49,64 +51,17 @@ as historical source material — the docs above are the authoritative, extracte
    reassembly, no ML). Shippable beats ambitious. New detectors plug in without
    touching the evidentiary core.
 
-## Collaboration model (updated 2026-12-13)
+## Collaboration model
 
-**Current (human decision, 2026-12-13): finish development first.** Claude builds the
-remaining work directly, core logic included (JA3 detector, parser cleanup), one PR per
-piece with a dev-notes section; the human reviews PRs. The pairing/teaching loop below is
-on hold until the human restarts it. Tuning, the false-positive eval and evidence-string
-wording come after development is done.
-
-### Earlier model (2026-10-20)
-
-Two kinds of code, two ways of working:
-
-- **Plumbing** — FastAPI routes, SQLite schema, React components, PDF export. Claude
-  writes it directly. User reviews the diff, no walkthrough needed.
-- **Evidence layer, Phase 3 steps 3-5** — custody hash chain (`custody.py`), RFC 3161
-  timestamp (`timestamp.py`), case verification (`verify.py`). Jim builds these
-  directly, **one PR per step**. Each PR carries a teaching explanation: what each
-  part does and why, the alternatives rejected, and the subtleties a real forensics
-  tool must defend (hash collision edge cases, timestamp forgery vectors, false
-  positives). The human reviews and approves before merge. This replaces the
-  per-piece pairing loop below for these steps.
-- **Other core logic** (JA3 detector, threshold tuning, evidence-string wording) — the
-  2026-10-20 decision covers steps 3-5 only. Until the human says otherwise, the
-  previous pairing model below still applies to these.
-
-Still true under both models: no unprompted full-detector dumps, and never treat
-silence from the reviewer as approval — ping.
-
-### Previous model — pairing mode (2026-08-25, historical for steps 3-5)
-
-- **Plumbing** — FastAPI routes, SQLite schema, React components, PDF export. Claude
-  writes it directly. User reviews the diff, no walkthrough needed.
-- **Core logic** — the four detectors and the evidence-integrity layer (BLAKE3 hashing,
-  RFC 3161 timestamps, append-only custody log). Teaching mode:
-  1. Draft **one function or module at a time** — small enough to read in one sitting.
-  2. **Before writing a single line, explain the code in detail — line by line** —
-     what each line/statement will do and *why*, not just a one-paragraph approach
-     summary. The explanation comes first; the code is written only after that
-     walkthrough, not drafted-then-explained-after. E.g. walk each line of a JA3
-     hash construction, each branch of a beaconing periodicity check, each step of a
-     hash-chain link — before any of it hits the file.
-  3. After drafting, **stop and let the user review** before starting the next piece.
-     Never chain multiple core-logic files together without a checkpoint.
-  4. If asked "why X instead of Y," answer by teaching — trade-offs, alternatives,
-     failure modes — not just justifying the choice made.
-  5. Call out subtleties explicitly: hash collision edge cases, timestamp forgery
-     vectors, a detector's false-positive rate — whatever a real forensics tool would
-     need to defend.
-
-**Don't:**
-- Dump a full detector or the evidence-chain implementation unprompted "to save time."
-- Write code first and explain it afterward — explanation is a pre-write step, not a
-  post-hoc caption.
-- Apply teaching-mode depth to plumbing — save it for what matters.
-- Assume silence at a checkpoint means approval — ping instead of continuing.
-
-This supersedes the earlier "user writes everything solo" model recorded in
-[`docs/handoff.md`](docs/handoff.md) (2026-07-16 entry, now historical).
+- **Claude builds directly**, core logic included, one PR per piece. (Garv, 2026-12-13. The
+  earlier pairing and teaching loop is on hold until Garv restarts it.)
+- **Each PR that builds something carries a dev-notes section** (see "Dev notes" below), so
+  Garv can learn the piece from it later.
+- **Garv reviews and approves before merge.** Silence is not approval: ask again.
+- **Garv confirms new work before it starts.** Propose small, scoped tasks first.
+- If Garv asks "why X instead of Y", teach: trade-offs, alternatives, failure modes. Raise
+  subtleties a forensics tool must defend (hash collisions, timestamp forgery, false positives)
+  without being asked.
 
 ## Coding standards
 
@@ -167,7 +122,7 @@ Run everything from the repo root. A virtualenv lives in `.venv/` (git-ignored).
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
 
-# check environment readiness (flags missing deps + tshark — risk #4)
+# check that the Python packages are installed (a tshark warning can be ignored)
 python scripts/check_deps.py
 
 # run tests
@@ -191,13 +146,15 @@ cd frontend && npm install && npm run dev
 python -m backend.cli seal <pcap>          # seal + store a case; print digests and timestamp status
 python -m backend.cli analyze <pcap>       # same, plus every finding with its evidence line
 python -m backend.cli verify <case-id>     # re-check a case; exit 0 INTACT, 1 ALTERED (or error), 2 INCOMPLETE
+python -m backend.cli report <case-id>     # write the forensic PDF (verifies read-only, records nothing)
 python -m backend.cli tamper-demo <pcap>   # throwaway store: seal, verify, flip one stored byte, verify again
 python -m backend.cli retry-timestamps     # retry PENDING seals (exit 2 while any stay PENDING)
-# --offline (before the command) never contacts the TSA: timestamps and anchors stay PENDING
+# --offline and --store go before the command; --offline never contacts the TSA, so
+# timestamps and anchors stay PENDING
 ```
 
-External system dep: **tshark** (Wireshark) for the PyShark parse path — `brew
-install wireshark`. Not a pip package; the dpkt path runs without it.
+No system packages are needed. `pyshark`, `numpy` and `scipy` are still in `requirements.txt`
+but nothing uses them (#54).
 
 ## Dev notes (standing rule, 2026-10-20)
 
@@ -215,16 +172,16 @@ the concepts, so write for them:
 - **Math shown with a small worked example using real numbers.** Compute them with the
   project's own code or plain arithmetic; never estimate.
 - **Its limits**: what it misses, when it false-alarms, what is not built.
-- Keep the index, the "Current thresholds" table and "Not built yet" list in step with
-  the code. A PR that changes a threshold in `backend/config.py` updates the table.
+- Keep the index and the "Current thresholds" table in step with the code. A PR that
+  changes a threshold in `backend/config.py` updates the table.
 - If a PR builds nothing user-visible (pure docs, CI), say "no dev-notes change" in the
   PR description.
 
 ## Doc maintenance
 
-- Update [`docs/handoff.md`](docs/handoff.md) at the **end of every session** (add a
-  dated session-log entry; refresh current phase / next-up / open risks).
+- Update [`docs/handoff.md`](docs/handoff.md) at the **end of every session**, following
+  the steps at its foot. Keep it short: replace stale text, and move old log entries to the
+  archive.
 - Update `architecture.md` / `logic.md` **only when the design itself changes**, not
   routinely. Keep roles separate — do not duplicate detail across docs.
-- Review checkpoints (see Collaboration model above) are a per-session
-  concern — track them in the handoff session log, not here.
+- Rules and models that no longer apply are deleted from this file, not kept as history.

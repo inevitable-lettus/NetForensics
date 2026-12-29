@@ -35,8 +35,9 @@ evidence in human terms, it does not ship (Hard Rule 1 & 2 in [`../CLAUDE.md`](.
 This is the real product. Make tamper-evidence *genuine*, not cosmetic.
 
 ### Seal (Stage 1, before any analysis)
-- **Hash** the entire `.pcap` with **BLAKE3** on ingest.
-- Record the hash together with an **RFC 3161 trusted timestamp** from a Timestamp
+- **Hash** the entire `.pcap` with **BLAKE3** and **SHA-256** in one pass on ingest. SHA-256 is
+  the one the Timestamp Authority signs.
+- Record the hashes together with an **RFC 3161 trusted timestamp** from a Timestamp
   Authority, plus the received-at time.
 - A TSA reply is stored only if it is granted, signed by the **pinned** TSA certificate
   (not merely one chaining to its CA: rfc3161-client up to 1.0.8 trusts certificates
@@ -50,7 +51,9 @@ This is the real product. Make tamper-evidence *genuine*, not cosmetic.
   an evidence bag.
 
 ### Append-only custody log (Stage 4)
-- Every event (ingest, parse, each finding, report export) is appended as an entry.
+- Each event is appended as an entry: `ingest`, `analyze` (holds the hash of the findings),
+  `timestamp`, `anchor` and `verify`. Making a report records nothing, and an ALTERED case is
+  never written to.
 - **Each entry references the prior entry** (e.g. includes the previous entry's hash) so
   the log is a tamper-evident chain — you cannot alter or remove an entry without
   breaking every subsequent link. **Decided and built (issue #10, `backend/evidence/custody.py`):**
@@ -94,9 +97,8 @@ reported as ALTERED through a single `stored_record` check.
 
 ### Honest framing
 Say "tamper-evident, designed toward admissibility", never a flat claim that the output
-is court-admissible — you can prove tamper-evidence live; you cannot certify legal
-admissibility in a weekend. Closed as handoff risk #3 (2026-10-22); see
-[`handoff.md`](handoff.md).
+is court-admissible. Tamper-evidence can be demonstrated live; legal admissibility is for a
+court to decide.
 
 ---
 
@@ -154,7 +156,9 @@ Each is a transparent rule, not a model.
 - **Why fruitless only:** a web page can reach 100 servers in seconds, but they accept and
   reply.
 - **Limits:** a capture holding only one direction of traffic makes every connection look
-  unanswered; a sweep of port 80 or 443 where nearly every target accepts is missed.
+  unanswered; a sweep of port 80 or 443 where nearly every target accepts is missed. **Known
+  bug:** 20 or more connections to one port that were already open and idle when the capture
+  started can raise a false finding, because bare keep-alives do not count as an answer.
 
 ### 4. JA3 fingerprinting
 - **Method:** Compute the **JA3** fingerprint of the TLS handshake; match against the
@@ -190,9 +194,11 @@ Each is a transparent rule, not a model.
 | Outside bots knocking on the host | Perfectly timed password guessing | Inbound connections (public to private) are ignored by the beacon detector |
 | Browsing many servers | Wide fan-out | Only fruitless connections are counted |
 | One-direction capture | Every connection looks unanswered | None built; check the capture holds both directions |
+| Connections already idle when the capture starts | Only keep-alives are seen, so they look unanswered | None built (handoff risk 14); compare the finding with the capture's start time |
 | Any borderline finding | - | Every alert shows its evidence so a human analyst can dismiss it. **The human stays in the loop.** |
 
-Thresholds are tunable, not hard-coded magic — tune against real captures.
+Thresholds live in `backend/config.py`. Changing one needs fresh captures: every evaluation
+split has already been seen.
 
 ---
 
