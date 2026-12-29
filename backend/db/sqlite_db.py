@@ -165,6 +165,9 @@ def connect(db_path: Path) -> Iterator[sqlite3.Connection]:
     db_path = db_path.resolve()
     db_path.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(db_path, isolation_level=None, timeout=_BUSY_TIMEOUT_SECS)
+    # Damaged text then raises UnicodeDecodeError (a ValueError, so a damaged row) instead
+    # of an OperationalError that looks like a busy or broken database.
+    connection.text_factory = lambda raw: raw.decode("utf-8")
     try:
         connection.execute("PRAGMA foreign_keys = ON")
         _initialize(connection, db_path)

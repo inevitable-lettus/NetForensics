@@ -15,7 +15,12 @@ from backend.db import sqlite_db
 from backend.db.anchor_log import read_anchors
 from backend.db.case_repository import read_case
 from backend.db.custody_log import read_entries
-from backend.db.interfaces import CaseSnapshot, DamagedRecordError, validate_case_id
+from backend.db.interfaces import (
+    UNREADABLE_ROW,
+    CaseSnapshot,
+    DamagedRecordError,
+    validate_case_id,
+)
 
 T = TypeVar("T")
 
@@ -23,7 +28,7 @@ T = TypeVar("T")
 def _readable(what: str, case_id: str, read: Callable[[], T]) -> T:
     try:
         return read()
-    except (TypeError, ValueError) as error:
+    except UNREADABLE_ROW as error:
         raise DamagedRecordError(case_id, what, error) from error
 
 

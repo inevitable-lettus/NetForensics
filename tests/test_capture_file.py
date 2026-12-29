@@ -124,3 +124,27 @@ def test_packets_from_an_unreadable_interface_are_counted(tmp_path: Path):
 def test_a_pcapng_cut_inside_its_first_description_is_refused(tmp_path: Path):
     with pytest.raises(InvalidCaptureError):
         _parse(tmp_path, (SECTION + _interface(1))[:-6])
+
+
+def test_a_tail_of_zeros_is_reported(tmp_path: Path):
+    parsed = _parse(tmp_path, _pcap(tmp_path) + b"\x00" * 4096)
+    assert len(parsed.flows) == 5
+    assert "after 5 complete packets, the file continues with empty" in parsed.capture_note
+
+
+def test_packets_stored_without_a_timestamp_are_counted(tmp_path: Path):
+    simple = _block(3, struct.pack("<I", len(FRAMES[1])) + FRAMES[1] + b"\x00" * (-len(FRAMES[1]) % 4))
+    parsed = _parse(tmp_path, SECTION + _interface(1) + _packet(0, BASE * 10**6, FRAMES[0]) + simple)
+    assert len(parsed.flows) == 1
+    assert "1 of 2 packets were not analysed" in parsed.capture_note
+    assert "without a timestamp" in parsed.capture_note
+
+
+def test_a_malformed_ipv6_header_does_not_stop_the_analysis(tmp_path: Path):
+    """A fragment header chained to a routing header makes dpkt raise AttributeError."""
+    ethernet = b"\x02" * 12 + bytes.fromhex("86dd")
+    fragment_then_routing = bytes([43, 0, 0, 0, 0, 0, 0, 0]) + bytes([17, 0, 0, 0, 0, 0, 0, 0])
+    ipv6 = struct.pack(">IHBB", 6 << 28, len(fragment_then_routing), 44, 64) + b"\x20" * 32
+    packets = [(float(BASE), ethernet + ipv6 + fragment_then_routing), *PACKETS]
+    content = write_timed_pcap(tmp_path / "odd.pcap", packets).read_bytes()
+    assert len(_parse(tmp_path, content).flows) == 5

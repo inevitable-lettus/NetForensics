@@ -130,6 +130,11 @@ def _verify_elsewhere(storage: Storage, case_id: str) -> None:
     "UPDATE custody_entries SET payload_json = '{' WHERE idx = 0",
     "UPDATE findings SET severity = 'x'",
     "DELETE FROM seals",
+    "UPDATE findings SET evidence = CAST(x'ff' AS TEXT)",
+    "UPDATE findings SET supporting_data_json = '[1]'",
+    "UPDATE custody_entries SET detail = CAST(x'ff' AS TEXT) WHERE idx = 1",
+    pytest.param("UPDATE custody_entries SET payload_json = '" + "[" * 100_000 + "' WHERE idx = 1",
+                 id="deeply nested payload"),
 ])
 def test_unreadable_rows_are_altered_not_a_crash(tmp_path: Path, statement: str):
     storage = _open(tmp_path / "store")

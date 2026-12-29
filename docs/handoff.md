@@ -13,7 +13,7 @@ hash) → RFC 3161 timestamp (PENDING + retry offline) → hash-chained custody 
 chain-head anchoring, persisted append-only in SQLite and driven by the CLI
 (`seal`, `analyze`, `verify`, `tamper-demo`, `retry-timestamps`). All four detectors
 done (DNS exfil, C2 beacon, port scan, JA3). The web page (`frontend/`) covers upload, findings, verification and the tamper test (#5). Test suite green
-(**536 passed**). Walkthrough: [`demo-script.md`](demo-script.md). Plan:
+(**544 passed**). Walkthrough: [`demo-script.md`](demo-script.md). Plan:
 [`plan.md`](plan.md) "Phase 3 — step plan". Forensic PDF with verification and custody done (#6, 2026-12-13). JA3 detector built (2026-12-13). Parser cleanup done (single pass, pcapng, IPv6). Detector evaluation and tuning done 2026-12-25 ([`evaluation.md`](evaluation.md)). Parser and evidence-layer bug fixes done 2026-12-25 (cut-off captures, retried connections, findings bound to the chain). Next: Phase C improvements.
 
 ## Done so far
@@ -185,6 +185,12 @@ language, no code) → user researches + writes it → user asks for help only i
 | 12 | **Stale README status** | README listed the upload API, orchestrator, PDF and frontend as unbuilt and said 60 tests; suite is 92. | RESOLVED (#8): README status, layout and run instructions match `main`. |
 | 13 | **Evaluation breadth** | 14 of 31 CTU malware captures raise no behaviour finding; two shared JA3 entries match clean hosts (rated LOW since 2026-12-25). All evaluation splits have now been seen, so any threshold change needs fresh captures. | OPEN |
 
+- **2026-12-29** — **Independent review of PR #62.** Fixed: a malformed IPv6 packet failed the
+  whole upload; zero-filled file tails and packets without a timestamp were skipped silently;
+  undecodable text or deeply nested JSON in the database crashed verification; one failed custody
+  write stopped `retry-timestamps` recording the others. Open: connections already idle when a
+  capture starts can raise a false port-scan finding (needs a parser inference change, then a
+  fresh evaluation). Suite **544 passed**.
 - **2026-12-25 (cont.)** — **Bug fixes after the evaluation.** Parser: `parse/capture_file.py`
   replaces dpkt's file readers (cut-off, damaged, nanosecond and multi-interface files; the
   case carries `capture_note`); a SYN retry stays in its flow; replies seen first no longer

@@ -5,7 +5,7 @@ returns every complete packet before the damage and says so in `note`, so a part
 is never mistaken for a clean one. Files are untrusted: a record that claims an
 impossible length stops the read instead of being believed.
 
-Not read: pcapng Simple Packet Blocks, which carry no timestamp.
+Not read, but counted in `note`: pcapng Simple Packet Blocks, which carry no timestamp.
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ PCAPNG_BYTE_ORDERS = {bytes.fromhex("4d3c2b1a"): "<", bytes.fromhex("1a2b3c4d"):
 _PCAP_HEADER_BYTES = 24
 _MAX_FRAME_BYTES = 262_144           # libpcap's own limit for one packet
 _MAX_BLOCK_BYTES = 16 * 1024 * 1024  # a pcapng block may also hold names or TLS keys
-_BLOCK_INTERFACE, _BLOCK_OLD_PACKET, _BLOCK_PACKET = 1, 2, 6
+_BLOCK_INTERFACE, _BLOCK_OLD_PACKET, _BLOCK_SIMPLE_PACKET, _BLOCK_PACKET = 1, 2, 3, 6
 _BLOCK_SECTION = int.from_bytes(PCAPNG_MAGIC, "big")  # reads the same in either byte order
 _OPTION_TIME_RESOLUTION, _OPTION_TIME_OFFSET = 9, 14
 
@@ -84,6 +84,8 @@ def _pcap_frames(fh: BinaryIO, link_type: int, order: str, fractions: float) -> 
         if len(header) < record.size:
             raise _Damaged(f"the file ends inside a packet header ({len(header)} of "
                            f"{record.size} bytes present)")
+        if not any(header):  # a crash or power cut can leave the end of a file as zeros
+            raise _Damaged("the file continues with empty (all-zero) data")
         seconds, fraction, kept, wire_length = record.unpack(header)
         if kept > _MAX_FRAME_BYTES:
             raise _Damaged(f"a packet header claims an impossible length ({kept} bytes)")
@@ -155,7 +157,8 @@ def _packet_from(block_type: int, body: bytes, order: str,
     return _frame_from(interface.link_type, seconds, body[20 : 20 + kept], wire_length)
 
 
-def _pcapng_frames(fh: BinaryIO) -> Iterator[RawFrame]:
+def _pcapng_frames(fh: BinaryIO) -> Iterator[RawFrame | None]:
+    """Every packet; None stands for one stored without a timestamp."""
     interfaces: list[_Interface] = []
     for order, block_type, body in _blocks(fh):
         if block_type == _BLOCK_SECTION:
@@ -164,6 +167,8 @@ def _pcapng_frames(fh: BinaryIO) -> Iterator[RawFrame]:
             interfaces.append(_interface_from(body, order))
         elif block_type in (_BLOCK_PACKET, _BLOCK_OLD_PACKET):
             yield _packet_from(block_type, body, order, interfaces)
+        elif block_type == _BLOCK_SIMPLE_PACKET:
+            yield None
 
 
 # --------------------------------------------------------------------------- #
@@ -210,6 +215,7 @@ class CaptureFile:
         self._readable = readable_link_types
         self._complete = 0
         self._unreadable = 0
+        self._untimed = 0
         self._bytes_read = 0
         self._damage: str | None = None
 
@@ -221,7 +227,9 @@ class CaptureFile:
             for frame in frames:
                 self._complete += 1
                 self._bytes_read = self._fh.tell()
-                if frame.link_type in self._readable:
+                if frame is None:
+                    self._untimed += 1
+                elif frame.link_type in self._readable:
                     yield frame
                 else:
                     self._unreadable += 1
@@ -241,4 +249,7 @@ class CaptureFile:
         if self._unreadable:
             parts.append(f"{self._unreadable} of {self._complete} packets were not analysed: "
                          "they come from a network interface of a type this tool cannot read.")
+        if self._untimed:
+            parts.append(f"{self._untimed} of {self._complete} packets were not analysed: "
+                         "the file stores them without a timestamp.")
         return " ".join(parts) or None

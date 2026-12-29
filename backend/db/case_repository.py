@@ -25,6 +25,7 @@ from backend.db.case_rows import (
 )
 from backend.db.custody_log import insert_entry
 from backend.db.interfaces import (
+    UNREADABLE_ROW,
     CaseExistsError,
     CaseNotFoundError,
     DamagedRecordError,
@@ -59,7 +60,7 @@ class SqliteCaseRepository:
         with sqlite_db.connect(self.db_path) as connection:
             try:
                 return read_case(connection, case_id)
-            except (TypeError, ValueError) as error:
+            except UNREADABLE_ROW as error:
                 raise DamagedRecordError(case_id, "case", error) from error
 
     def record_timestamp(

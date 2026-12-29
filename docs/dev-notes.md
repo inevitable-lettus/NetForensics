@@ -130,7 +130,9 @@ custody chain.
   the IP header, so captures that kept only headers still work.
 - If the capture holds only one direction of traffic, every flow looks unanswered.
 - `inter_arrival_times` is left empty; the C2 detector computes gaps itself.
-- pcapng packets without a timestamp (Simple Packet Blocks) are not read.
+- pcapng packets without a timestamp (Simple Packet Blocks) are not read; the note counts them.
+- A connection already open when the capture starts, with only empty keep-alives seen, looks
+  unanswered. 20 of those to one port within a minute raise a false port-scan finding.
 
 ---
 

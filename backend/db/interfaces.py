@@ -32,6 +32,11 @@ class CaseNotFoundError(LookupError):
         self.case_id = case_id
 
 
+# What reading a stored row raises when its contents make no sense (RecursionError: JSON
+# nested absurdly deep; OverflowError: an infinite number).
+UNREADABLE_ROW = (TypeError, ValueError, OverflowError, RecursionError)
+
+
 class DamagedRecordError(ValueError):
     """A stored row cannot be read back. The store only ever writes readable rows, so the
     database was edited or damaged."""

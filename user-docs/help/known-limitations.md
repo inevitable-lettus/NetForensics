@@ -25,6 +25,9 @@ them is part of the design.
 - A cut-off or damaged capture is analysed up to the damage, never past it. The case says how
   much of the file was read; findings from the rest are missing.
 - When a capture starts in the middle of a connection, who opened it is inferred from the ports.
+- A connection already open when the capture starts, with only empty keep-alives seen, looks
+  unanswered. 20 of those to one port within a minute raise a false `port_scan` finding.
+- pcapng packets stored without a timestamp are not read. The case says how many there were.
 - No TCP reassembly: a message split across packets is not rebuilt.
 - A UDP conversation reusing one 5-tuple is one flow however long it lasts.
 

@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from backend import cli
 from backend.cli import EXIT_CODES_HELP, EXIT_ERROR, EXIT_OK, EXIT_PENDING, main
 from backend.config import CONFIG
 from backend.db.anchor_log import SqliteAnchorLog
@@ -120,6 +121,22 @@ def test_retry_grants_pending_seals(tmp_path: Path):
     assert _cases(store).load(case_id).seal.timestamp_status is TimestampStatus.GRANTED
     code, output = _run(store, "verify", case_id, **FAKE_TSA)
     assert code == EXIT_OK, output  # the grant is chained and anchored
+
+
+def test_one_unrecorded_grant_does_not_stop_the_others(tmp_path: Path, monkeypatch, capsys):
+    store, pcap = tmp_path / "store", str(_beacon_pcap(tmp_path))
+    first, second = (_case_id(_run(store, "seal", pcap)[1]) for _ in range(2))
+    real = cli.record_grant
+
+    def fail_for_first(storage, case_id, timestamper, config):
+        if case_id == first:
+            raise sqlite3.OperationalError("database is locked")
+        real(storage, case_id, timestamper, config)
+
+    monkeypatch.setattr(cli, "record_grant", fail_for_first)
+    code, _ = _run(store, "retry-timestamps", timestamper=FAKE_TSA["timestamper"])
+    assert code == EXIT_ERROR and f"warning: case {first}" in capsys.readouterr().err
+    assert _run(store, "verify", second, **FAKE_TSA)[0] == EXIT_OK
 
 
 def test_a_granted_timestamp_reset_to_pending_is_caught(tmp_path: Path):

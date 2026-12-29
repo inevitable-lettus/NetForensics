@@ -68,8 +68,8 @@ def _ip_layer(link_type: int, buf: bytes) -> object | None:
             return dpkt.ip.IP(buf) if buf[:1] and buf[0] >> 4 == 4 else dpkt.ip6.IP6(buf)
         if link_type == _LINK_IPV6:
             return dpkt.ip6.IP6(buf)
-    except (dpkt.dpkt.UnpackError, IndexError, ValueError):
-        return None
+    except (dpkt.dpkt.UnpackError, IndexError, ValueError, AttributeError):
+        return None  # AttributeError: dpkt's own bug on some malformed IPv6 extension headers
     return None
 
 

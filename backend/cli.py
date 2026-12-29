@@ -174,13 +174,13 @@ def cmd_retry_timestamps(args: argparse.Namespace, config: Config,
     for result in results:
         print(f"{result.case_id}  {result.outcome.value.upper():<15}  "
               f"attempts {result.attempts}  {result.detail}", file=out)
-        if result.outcome is RetryOutcome.GRANTED:
-            record_grant(storage, result.case_id, timestamper, config)
+    unrecorded = [r.case_id for r in results if r.outcome is RetryOutcome.GRANTED
+                  and not _record_grant(storage, r.case_id, timestamper, config)]
     counts = {outcome: sum(r.outcome is outcome for r in results) for outcome in RetryOutcome}
     print(f"{len(results)} case(s): {counts[RetryOutcome.GRANTED]} granted, "
           f"{counts[RetryOutcome.STILL_PENDING]} still pending, "
           f"{counts[RetryOutcome.ERROR]} error(s).", file=out)
-    if counts[RetryOutcome.ERROR]:
+    if counts[RetryOutcome.ERROR] or unrecorded:
         return EXIT_ERROR
     return EXIT_PENDING if counts[RetryOutcome.STILL_PENDING] else EXIT_OK
 
@@ -267,6 +267,18 @@ def _record(storage: Storage, case_id: str, report: VerificationReport,
         print("note: case is ALTERED; nothing was written to its custody chain, so it "
               "stays exactly as found.", file=sys.stderr)
     return anchor is not None
+
+
+def _record_grant(storage: Storage, case_id: str, timestamper: Timestamper,
+                  config: Config) -> bool:
+    """Chain a new token. One case failing is a warning, so the others still get recorded."""
+    try:
+        record_grant(storage, case_id, timestamper, config)
+    except (OSError, ValueError, LookupError, sqlite3.Error) as error:
+        print(f"warning: case {case_id}: timestamp stored but not recorded in the custody "
+              f"chain: {error}", file=sys.stderr)
+        return False
+    return True
 
 
 def _print_report(report: VerificationReport, out: TextIO) -> None:
