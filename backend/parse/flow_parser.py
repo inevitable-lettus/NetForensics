@@ -16,6 +16,8 @@ its flow; counting it as a new connection hides a beacon's rhythm and invents re
 
 When the start of a TCP connection was not captured, who opened it is inferred: a SYN-ACK
 comes from the contacted side, and otherwise the lower port is taken as the server's.
+If the contacted side acknowledges such a connection, it was already open when the capture
+started (`Features.already_open`): an idle one shows nothing but empty keep-alives.
 
 Known limitation: a UDP conversation that reuses one 5-tuple stays one flow
 (no idle timeout), and its first speaker is always taken as the initiator.
@@ -47,6 +49,8 @@ class _OpenFlow:
     byte_count: int = 0
     answered: bool = False
     replied_with_data: bool = False
+    opening_captured: bool = False
+    confirmed_open: bool = False
     tls: TlsFeatures | None = None
     client_payload_seen: bool = False
 
@@ -54,16 +58,24 @@ class _OpenFlow:
         self.last_timestamp = max(self.last_timestamp, packet.timestamp)
         self.packet_count += 1
         self.byte_count += packet.size_bytes
+        self.opening_captured = (self.opening_captured or packet.opens_connection
+                                 or packet.accepts_connection)
         if not self._from_initiator(packet):
             self.replied_with_data = self.replied_with_data or packet.carries_data
             self.answered = (self.answered or packet.accepts_connection
                              or self.replied_with_data)
+            self.confirmed_open = self.confirmed_open or packet.confirms_open_connection
         elif packet.payload and not self.client_payload_seen:
             self.client_payload_seen = True
             self.tls = _tls_features(packet.payload)
 
     def _from_initiator(self, packet: Packet) -> bool:
         return (packet.src_ip, packet.src_port) == self.initiator
+
+    @property
+    def already_open(self) -> bool:
+        """The connection was open before the capture started."""
+        return self.confirmed_open and not self.opening_captured
 
     def is_repeated_by(self, packet: Packet) -> bool:
         """`packet` is this flow's own opening SYN again, not a new connection."""
@@ -114,8 +126,9 @@ def _to_flow(open_flow: _OpenFlow) -> Flow:
         end_time=open_flow.last_timestamp,
         features=Features(
             packet_count=open_flow.packet_count, byte_count=open_flow.byte_count,
-            answered=open_flow.answered,
-            replied_with_data=open_flow.replied_with_data, tls=open_flow.tls,
+            answered=open_flow.answered or open_flow.already_open,
+            replied_with_data=open_flow.replied_with_data,
+            already_open=open_flow.already_open, tls=open_flow.tls,
         ),
     )
 

@@ -16,7 +16,6 @@ checklists are in [`archive/handoff-history.md`](archive/handoff-history.md). De
 ## What is left
 
 - A real, licence-clear capture for the JA3 detector (#56).
-- The idle-connection false port scan (risk 14 in [`handoff.md`](handoff.md)).
 - Release and presentation work: issues #53-#55 and #57-#60.
 
 ## Why this order

@@ -58,8 +58,7 @@ Measured on real captures. The full tables, data sources and caveats are in
   the clean matches, so those two are rated LOW.
 
 Known blind spots: beacons with more than about ±25% random delay, slow scans and slow DNS
-tunnels. A known bug: 20 or more connections to one port that were already open and idle when
-the capture started can be reported as a port scan. More in
+tunnels. More in
 [known limitations](user-docs/help/known-limitations.md).
 
 ## What it detects

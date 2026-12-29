@@ -126,13 +126,12 @@ custody chain.
   wrong when both are high. For UDP it is always the first speaker.
 - After damage in the middle of a file, the rest is not read, even if it is fine.
 - **Answered or not.** A flow is `answered` when the contacted side sent a TCP SYN-ACK or any
-  data. The port-scan detector counts only the others. "Sent data" is read from the length in
-  the IP header, so captures that kept only headers still work.
+  data, or the connection was already open (see section 5). The port-scan detector counts only the
+  others. "Sent data" is read from the length in the IP header, so captures that kept only
+  headers still work.
 - If the capture holds only one direction of traffic, every flow looks unanswered.
 - `inter_arrival_times` is left empty; the C2 detector computes gaps itself.
 - pcapng packets without a timestamp (Simple Packet Blocks) are not read; the note counts them.
-- A connection already open when the capture starts, with only empty keep-alives seen, looks
-  unanswered. 20 of those to one port within a minute raise a false port-scan finding.
 
 ---
 
@@ -243,8 +242,19 @@ hits closed doors, or opens one and says nothing. So count only **fruitless** co
 refused or ignored (no SYN-ACK, no data), or accepted and left unused. The second kind does
 not count on ports 80 and 443, because browsers open spare web connections they never use.
 
+**Connections that were already open.** An idle connection sends only empty *keep-alives*: an
+ACK ("still there?") and an ACK back ("yes"). If it opened before the capture started, no SYN-ACK
+and no data are ever seen, so it used to look ignored. The giveaway is the ACK coming back. A
+machine that does not have the connection answers a stray ACK with a reset (RST) instead. So
+`flow_parser` marks a flow `already_open` when it saw no opening but the contacted side sent an
+ACK without a reset, and the port scan leaves it out.
+
+**Example: idle or scan?** 60 real idle connections (30 hosts, ports 443 and 993), recorded after
+they opened: 60 fruitless and a false `MEDIUM` before the fix, 0 fruitless and no finding after.
+nmap's ACK scan of 40 hosts also sends no SYN, but every answer is a reset, so it still fires.
+
 **Steps** (`detectors/port_scan.py`, `detectors/windows.py`).
-1. Keep fruitless flows, leaving out multicast; group by source IP.
+1. Keep fruitless flows, leaving out multicast and already-open ones; group by source IP.
 2. For each target host, find the most different ports in any 60 s window.
 3. For each port, find the most different hosts in any 60 s window.
 4. Count different host-and-port pairs in any 60 s window, for scans spread over both.
@@ -261,8 +271,8 @@ not, so `MEDIUM`.
 - A sweep of port 80 or 443 where nearly every target accepts is missed.
 - A slow scan stays under 20 in any 60 s.
 - A host retrying many dead servers on one port can false-alarm.
-- So can 20 or more connections to one port that were already open and idle when the capture
-  started: only keep-alives are seen, so nobody appears to have answered (handoff risk 14).
+- An already-open connection whose far side never sends anything in the capture (server gone, or
+  only one direction recorded) still counts as ignored.
 - Scans spread across many source addresses look like many small sources.
 
 ---

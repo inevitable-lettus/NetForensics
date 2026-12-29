@@ -53,10 +53,13 @@ class Features:
 
     packet_count: int
     byte_count: int
-    # The contacted side accepted the connection (TCP SYN-ACK) or sent data. False = the
-    # port was closed (reset) or nothing came back.
+    # The contacted side accepted the connection (TCP SYN-ACK) or sent data, or the
+    # connection was already open. False = the port was closed (reset) or nothing came back.
     answered: bool = False
     replied_with_data: bool = False  # the contacted side sent application data
+    # Open before the capture started: no opening was recorded, yet the contacted side
+    # acknowledged it. Whether data was exchanged earlier cannot be known.
+    already_open: bool = False
     inter_arrival_times: tuple[float, ...] = ()
     dns: DnsFeatures | None = None
     tls: TlsFeatures | None = None

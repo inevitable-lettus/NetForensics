@@ -1,12 +1,16 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
+import dpkt
 import pytest
 
 from backend.config import CONFIG
 from backend.detectors.port_scan import PortScanDetector, _group_by_src
 from backend.models import Features, Flow, Severity
+from backend.parse.flow_parser import parse_flows
+from tests.fixtures.packets import tcp_frame, write_timed_pcap
 
 
 def _flow(
@@ -152,3 +156,25 @@ def test_detector_evaluates_sources_independently():
     findings = PortScanDetector(CONFIG).run(_vertical(105) + normal)
     assert len(findings) == 1
     assert findings[0].what == "Source 10.0.0.5"
+
+
+def _probe_and_reply(tmp_path: Path, port: int, reply_flags: int) -> list[Flow]:
+    """30 hosts on one port: an ACK from 10.0.0.5, then the host's answer. No SYN in sight."""
+    packets = []
+    for host in range(1, 31):
+        address, start = f"203.0.113.{host}", 1_700_000_000.0 + host
+        packets.append((start, tcp_frame("10.0.0.5", address, 40000 + host, port)))
+        packets.append((start + 0.1, tcp_frame(address, "10.0.0.5", port, 40000 + host, reply_flags)))
+    return parse_flows(str(write_timed_pcap(tmp_path / "a.pcap", packets)))
+
+
+@pytest.mark.parametrize("port", [443, 993])
+def test_idle_connections_open_before_the_capture_are_not_a_scan(tmp_path: Path, port: int):
+    keep_alives = _probe_and_reply(tmp_path, port, dpkt.tcp.TH_ACK)
+    assert PortScanDetector(CONFIG).run(keep_alives) == []
+
+
+def test_ack_scan_still_fires_because_a_host_without_the_connection_resets_it(tmp_path: Path):
+    ack_scan = _probe_and_reply(tmp_path, 443, dpkt.tcp.TH_RST)
+    (finding,) = PortScanDetector(CONFIG).run(ack_scan)
+    assert finding.supporting_data["max_hosts_on_one_port"] == 30

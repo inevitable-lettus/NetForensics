@@ -61,6 +61,24 @@ fix changes no finding at all. The first two columns leave out one capture that 
 - The one new false alarm came from the retry bug, and is gone.
 - Three captures are cut off or damaged near the end. They are analysed up to that point.
 
+## Re-run after the idle-connection fix (2026-12-29)
+
+Connections already open and idle when a capture starts could be reported as a port scan. The fix
+leaves them out of the port-scan count ([`logic.md`](logic.md) section 3); no cutoff changed. The
+code before and after it was run on all 204 CIC-IDS2018 and 43 CTU captures (JA3 not included):
+
+- **No finding appeared or disappeared, and no severity changed.** Every scan caught before is
+  still caught.
+- One number moved: the scan finding on CTU capture 184-1 now counts 512 targets instead of 516.
+- 1,127 connections were recognised as already open; 632 of them used to count as fruitless.
+
+This is **not a fresh test**: every capture had been seen before. It also does not show the fix
+working, because none of these captures had enough idle connections to raise the false alarm.
+That was checked in a lab with real connections: 60 idle ones (30 hosts, ports 443 and 993) raised
+a false `port_scan` before the fix and nothing after, and eight nmap scan types (`-sS -sT -sA -sF
+-sX -sN -sM -sW`, 40 hosts and 200 ports) fired the same before and after. The lab tunnels, the
+earlier 18 nmap runs and the published DNS samples were not re-run.
+
 ## JA3 against the real SSLBL list
 
 JA3 raised a finding on **5 of 12** normal CTU captures and **11 of 188** ordinary CIC hosts, against
